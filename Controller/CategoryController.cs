@@ -1,0 +1,120 @@
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using StudyTracker.API.DTOs;
+using StudyTracker.API.Models;
+using StudyTracker.API.Services;
+
+namespace StudyTracker.API.Controllers;
+
+[Authorize]
+[ApiController]
+[Route("api/[controller]")]
+public class CategoryController : ControllerBase
+{
+    private readonly ICurrentUserService _currentUserService;
+    private readonly AppDbContext _context;
+
+    public CategoryController(
+        ICurrentUserService currentUserService,
+        AppDbContext context)
+    {
+        _currentUserService = currentUserService;
+        _context = context;
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<Category>>> GetCategories()
+    {
+        var userId = _currentUserService.UserId;
+
+        var categories = await _context.Categories
+            .Where(c => c.UserId == userId)
+            .ToListAsync();
+
+        return Ok(categories);
+    }
+
+    [HttpGet("{id}")]
+    public async Task<ActionResult<Category>> GetCategory(int id)
+    {
+        var userId = _currentUserService.UserId;
+
+        var category = await _context.Categories
+            .FirstOrDefaultAsync(c =>
+                c.Id == id &&
+                c.UserId == userId);
+
+        if (category == null)
+            return NotFound();
+
+        return Ok(category);
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<Category>> CreateCategory(
+        CreateCategoryDto dto)
+    {
+        var userId = _currentUserService.UserId;
+
+        var category = new Category
+        {
+            CategoryName = dto.CategoryName,
+            CategoryDescription = dto.CategoryDescription,
+            UserId = userId,
+            CreatedDate = DateTime.UtcNow,
+            UpdateTime = DateTime.UtcNow
+        };
+
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync();
+
+        return CreatedAtAction(
+            nameof(GetCategory),
+            new { id = category.Id },
+            category);
+    }
+
+    [HttpPut("{id}")]
+    public async Task<IActionResult> UpdateCategory(
+        int id,
+        UpdateCategoryDto dto)
+    {
+        var userId = _currentUserService.UserId;
+
+        var category = await _context.Categories
+            .FirstOrDefaultAsync(c =>
+                c.Id == id &&
+                c.UserId == userId);
+
+        if (category == null)
+            return NotFound();
+
+        category.CategoryName = dto.CategoryName;
+        category.CategoryDescription = dto.CategoryDescription;
+        category.UpdateTime = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+
+        return NoContent();
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> DeleteCategory(int id)
+    {
+        var userId = _currentUserService.UserId;
+
+        var category = await _context.Categories
+            .FirstOrDefaultAsync(c =>
+                c.Id == id &&
+                c.UserId == userId);
+
+        if (category == null)
+            return NotFound();
+
+        _context.Categories.Remove(category);
+        await _context.SaveChangesAsync();
+
+        return NoContent();
+    }
+}
