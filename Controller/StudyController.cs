@@ -92,6 +92,7 @@ public async Task<ActionResult<PagedResult<StudyDto>>> GetStudies(
 
     [Authorize]
     [HttpDelete("{id}")]
+    // Archiving preserves the study's session history.
     public async Task<IActionResult> DeleteStudy(int id)
     {
         var userId = _currentUserService.UserId;
@@ -99,6 +100,18 @@ public async Task<ActionResult<PagedResult<StudyDto>>> GetStudies(
         var result = await _studyService.DeleteStudyAsync(id, userId);
 
         if (!result)
+            return NotFound();
+
+        return NoContent();
+    }
+
+    [HttpPost("{id:int}/restore")]
+    public async Task<IActionResult> RestoreStudy(int id)
+    {
+        var restored = await _studyService.RestoreStudyAsync(
+            id, _currentUserService.UserId);
+
+        if (!restored)
             return NotFound();
 
         return NoContent();

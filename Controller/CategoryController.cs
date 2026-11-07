@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using StudyTracker.API.DTOs;
 using StudyTracker.API.Models;
 using StudyTracker.API.Services;
+using Npgsql;
 
 namespace StudyTracker.API.Controllers;
 
@@ -112,8 +113,32 @@ public class CategoryController : ControllerBase
         if (category == null)
             return NotFound();
 
+        if (await _context.Studies.AnyAsync(s => s.CategoryId == id))
+        {
+            return Conflict(new
+            {
+                message = "Çalışması bulunan kategori silinemez. Arşivlenmiş çalışmalar da buna dahildir."
+            });
+        }
+
         _context.Categories.Remove(category);
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.ForeignKeyViolation,
+                ConstraintName: "FK_Studies_Categories_CategoryId"
+            })
+        {
+            // A study may have been added after the pre-check.
+            return Conflict(new
+            {
+                message = "Çalışması bulunan kategori silinemez."
+            });
+        }
 
         return NoContent();
     }

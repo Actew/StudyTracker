@@ -23,6 +23,16 @@ public class AppDbContext : DbContext
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.Entity<Study>()
+            .Property(s => s.IsArchived)
+            .HasDefaultValue(false);
+
+        modelBuilder.Entity<Study>()
+            .HasOne(s => s.Category)
+            .WithMany()
+            .HasForeignKey(s => s.CategoryId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Study>()
             .HasOne(s => s.User)
             .WithMany(u => u.Studies)
             .HasForeignKey(s => s.UserId)

@@ -15,6 +15,8 @@ public interface IStudyService
 
     Task<bool> DeleteStudyAsync(int id, int userId);
 
+    Task<bool> RestoreStudyAsync(int id, int userId);
+
     Task<IEnumerable<StudyDto>> GetStudiesByCategoryAsync(
         int categoryId,
         int userId);

@@ -111,6 +111,11 @@ namespace StudyTracker.API.Migrations.PostgreSql
                     b.Property<int>("FocusedMinutes")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsArchived")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsCompleted")
                         .HasColumnType("boolean");
 
@@ -225,7 +230,7 @@ namespace StudyTracker.API.Migrations.PostgreSql
                     b.HasOne("StudyTracker.API.Models.Category", "Category")
                         .WithMany()
                         .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("StudyTracker.API.Models.User", "User")

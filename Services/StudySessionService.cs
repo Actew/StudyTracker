@@ -50,7 +50,8 @@ namespace StudyTracker.API.Services
             var study = await _context.Studies
                 .FirstOrDefaultAsync(
                     s => s.Id == dto.StudyId &&
-                         s.UserId == userId);
+                         s.UserId == userId &&
+                         !s.IsArchived);
 
             if (study == null)
                 return null;

@@ -15,6 +15,8 @@ namespace StudyTracker.API.Models
 
         public bool IsCompleted { get; set; }
 
+        public bool IsArchived { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public int CategoryId { get; set; }

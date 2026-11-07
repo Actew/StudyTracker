@@ -17,19 +17,14 @@ public class StudyService : IStudyService
         int id,
         int userId)
     {
-        return await _context.Studies
+        var query = _context.Studies
+            .AsNoTracking()
             .Where(study =>
                 study.Id == id &&
-                study.UserId == userId)
-            .Select(study => new StudyDto
-            {
-                Id = study.Id,
-                Title = study.Title,
-                Description = study.Description,
-                TargetMinutes = study.TargetMinutes,
-                IsCompleted = study.IsCompleted,
-                CategoryName = study.Category.CategoryName
-            })
+                study.UserId == userId &&
+                !study.IsArchived);
+
+        return await ProjectToStudyDto(query)
             .FirstOrDefaultAsync();
     }
 
@@ -38,97 +33,403 @@ public class StudyService : IStudyService
         StudyQueryParams queryParams)
     {
         var query = _context.Studies
-            .AsNoTrackeing()
-            .Where(s => s.UserId == userId);
+            .AsNoTracking()
+            .Where(s => s.UserId == userId &&
+                s.IsArchived == queryParams.IsArchived);
 
-
-
-
-        query = ApplyFilters(query, parameters);
+        query = ApplyFilters(query, queryParams);
 
         var totalCount = await query.CountAsync();
 
-        query = ApplySorting(query, parameters);
+        query = ApplySorting(query, queryParams);
 
-        var items = await query
-            .Skip((Parameters.PageNumber - 1) * parameters.PageSize)
-            .Take(parameters.PageSize)
-            .Select(s => new StudyDto)
-            {
-            Id = s.Id,
-            Title = s.Title,
-            Description = s.Description,
-            TargetMinutes = s.TargetMinutes,
-            IsCompleted = s.IsCompleted,
-            CategoryName = s.Category.CategoryName
-        })
-        .ToListAsync();
+        var pagedQuery = query
+            .Skip((queryParams.PageNumber - 1) * queryParams.PageSize)
+            .Take(queryParams.PageSize);
 
-
+        var items = await ProjectToStudyDto(pagedQuery)
+            .ToListAsync();
 
         return new PagedResult<StudyDto>
         {
             Items = items,
-            PageNumber = parameters.PageNumber,
-            PageSize = parameters.PageSize,
+            PageNumber = queryParams.PageNumber,
+            PageSize = queryParams.PageSize,
             TotalCount = totalCount,
-            TotalPages = (int)(Math.Ceiling(
-            totalcount / (double)paramaters.PageSize)
+            TotalPages = (int)Math.Ceiling(
+                totalCount / (double)queryParams.PageSize)
         };
+    }
 
+    private static IQueryable<Study> ApplyFilters(
+        IQueryable<Study> query,
+        StudyQueryParams queryParams)
+    {
+        if (queryParams.IsCompleted.HasValue)
+        {
+            query = query.Where(s =>
+                s.IsCompleted == queryParams.IsCompleted.Value);
+        }
 
-    public Task<Study?> CreateStudyAsync(
+        if (queryParams.CategoryId.HasValue)
+        {
+            query = query.Where(s =>
+                s.CategoryId == queryParams.CategoryId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(queryParams.Search))
+        {
+            var searchPattern = $"%{queryParams.Search.Trim()}%";
+
+            query = query.Where(s =>
+                EF.Functions.ILike(s.Title, searchPattern) ||
+                (s.Description != null &&
+                 EF.Functions.ILike(s.Description, searchPattern)));
+        }
+
+        return query;
+    }
+
+    private static IQueryable<StudyDto> ProjectToStudyDto(
+        IQueryable<Study> query)
+    {
+        return query.Select(study => new StudyDto
+        {
+            Id = study.Id,
+            Title = study.Title,
+            Description = study.Description,
+            TargetMinutes = study.TargetMinutes,
+            IsCompleted = study.IsCompleted,
+            IsArchived = study.IsArchived,
+            CategoryName = study.Category.CategoryName
+        });
+    }
+
+    private static IQueryable<Study> ApplySorting(
+        IQueryable<Study> query,
+        StudyQueryParams queryParams)
+    {
+        var sortBy = queryParams.SortBy?
+            .Trim()
+            .ToLowerInvariant();
+
+        var descending = string.Equals(
+            queryParams.SortDirection,
+            "desc",
+            StringComparison.OrdinalIgnoreCase);
+
+        return (sortBy, descending) switch
+        {
+            ("title", false) => query
+                .OrderBy(s => s.Title)
+                .ThenBy(s => s.Id),
+            ("title", true) => query
+                .OrderByDescending(s => s.Title)
+                .ThenBy(s => s.Id),
+            ("targetminutes", false) => query
+                .OrderBy(s => s.TargetMinutes)
+                .ThenBy(s => s.Id),
+            ("targetminutes", true) => query
+                .OrderByDescending(s => s.TargetMinutes)
+                .ThenBy(s => s.Id),
+            ("iscompleted", false) => query
+                .OrderBy(s => s.IsCompleted)
+                .ThenBy(s => s.Id),
+            ("iscompleted", true) => query
+                .OrderByDescending(s => s.IsCompleted)
+                .ThenBy(s => s.Id),
+            ("category", false) => query
+                .OrderBy(s => s.Category.CategoryName)
+                .ThenBy(s => s.Id),
+            ("category", true) => query
+                .OrderByDescending(s => s.Category.CategoryName)
+                .ThenBy(s => s.Id),
+            ("createdat", false) => query
+                .OrderBy(s => s.CreatedAt)
+                .ThenBy(s => s.Id),
+            _ => query
+                .OrderByDescending(s => s.CreatedAt)
+                .ThenBy(s => s.Id)
+        };
+    }
+
+    public async Task<Study?> CreateStudyAsync(
         CreateStudyDto dto,
         int userId)
     {
-        throw new NotImplementedException();
+        var categoryExists = await _context.Categories
+            .AnyAsync(c =>
+                c.Id == dto.CategoryId &&
+                c.UserId == userId);
+
+        if (!categoryExists)
+        {
+            return null;
+        }
+
+        var study = new Study
+        {
+            Title = dto.Title,
+            Description = dto.Description,
+            TargetMinutes = dto.TargetMinutes,
+            FocusedMinutes = dto.FocusedMinutes,
+            IsCompleted = false,
+            CreatedAt = DateTime.UtcNow,
+            CategoryId = dto.CategoryId,
+            UserId = userId
+        };
+
+        _context.Studies.Add(study);
+        await _context.SaveChangesAsync();
+
+        return study;
     }
 
-    public Task<bool> UpdateStudyAsync(
+    public async Task<bool> UpdateStudyAsync(
         int id,
         UpdateStudyDto dto,
         int userId)
     {
-        throw new NotImplementedException();
+        var study = await _context.Studies
+            .FirstOrDefaultAsync(s =>
+                s.Id == id &&
+                s.UserId == userId &&
+                !s.IsArchived);
+
+        if (study == null)
+        {
+            return false;
+        }
+
+        var categoryExists = await _context.Categories
+            .AnyAsync(c =>
+                c.Id == dto.CategoryId &&
+                c.UserId == userId);
+
+        if (!categoryExists)
+        {
+            return false;
+        }
+
+        study.Title = dto.Title;
+        study.Description = dto.Description;
+        study.TargetMinutes = dto.TargetMinutes;
+        study.IsCompleted = dto.IsCompleted;
+        study.CategoryId = dto.CategoryId;
+        study.FocusedMinutes = dto.FocusedMinutes;
+
+        await _context.SaveChangesAsync();
+
+        return true;
     }
 
-    public Task<bool> DeleteStudyAsync(
+    public async Task<bool> DeleteStudyAsync(
         int id,
         int userId)
     {
-        throw new NotImplementedException();
+        var study = await _context.Studies
+            .FirstOrDefaultAsync(s =>
+                s.Id == id &&
+                s.UserId == userId);
+
+        if (study == null)
+        {
+            return false;
+        }
+
+        // Keep the study and its sessions so the operation is reversible.
+        study.IsArchived = true;
+        await _context.SaveChangesAsync();
+
+        return true;
     }
 
-    public Task<IEnumerable<StudyDto>> GetStudiesByCategoryAsync(
+    public async Task<bool> RestoreStudyAsync(int id, int userId)
+    {
+        var study = await _context.Studies
+            .FirstOrDefaultAsync(s => s.Id == id && s.UserId == userId);
+
+        if (study == null)
+        {
+            return false;
+        }
+
+        study.IsArchived = false;
+        await _context.SaveChangesAsync();
+
+        return true;
+    }
+
+    public async Task<IEnumerable<StudyDto>> GetStudiesByCategoryAsync(
         int categoryId,
         int userId)
     {
-        throw new NotImplementedException();
+        var query = _context.Studies
+            .AsNoTracking()
+            .Where(s =>
+                s.CategoryId == categoryId &&
+                s.UserId == userId &&
+                !s.IsArchived)
+            .OrderByDescending(s => s.CreatedAt)
+            .ThenBy(s => s.Id);
+
+        return await ProjectToStudyDto(query)
+            .ToListAsync();
     }
 
-    public Task<List<StudyDto>> GetStudiesByCompletedAsync(
+    public async Task<List<StudyDto>> GetStudiesByCompletedAsync(
         bool isCompleted,
         int userId)
     {
-        throw new NotImplementedException();
+        var query = _context.Studies
+            .AsNoTracking()
+            .Where(s =>
+                s.IsCompleted == isCompleted &&
+                s.UserId == userId &&
+                !s.IsArchived)
+            .OrderByDescending(s => s.CreatedAt)
+            .ThenBy(s => s.Id);
+
+        return await ProjectToStudyDto(query)
+            .ToListAsync();
     }
 
-    public Task<StudyStatsDto> GetStatsAsync(int userId)
+    public async Task<StudyStatsDto> GetStatsAsync(int userId)
     {
-        throw new NotImplementedException();
+        // Historical statistics include archived studies and their sessions.
+        var studyTotals = await _context.Studies
+            .AsNoTracking()
+            .Where(s => s.UserId == userId)
+            .GroupBy(s => 1)
+            .Select(group => new
+            {
+                TotalStudies = group.Count(),
+                CompletedStudies = group.Count(s => s.IsCompleted),
+                TotalTargetMinutes = group.Sum(s => s.TargetMinutes)
+            })
+            .FirstOrDefaultAsync();
+
+        var totalFocusedMinutes = await _context.StudySessions
+            .AsNoTracking()
+            .Where(session => session.UserId == userId)
+            .SumAsync(session => (int?)session.FocusedMinutes) ?? 0;
+
+        var totalStudies = studyTotals?.TotalStudies ?? 0;
+        var completedStudies = studyTotals?.CompletedStudies ?? 0;
+        var totalTargetMinutes = studyTotals?.TotalTargetMinutes ?? 0;
+
+        return new StudyStatsDto
+        {
+            TotalStudies = totalStudies,
+            CompletedStudies = completedStudies,
+            PendingStudies = totalStudies - completedStudies,
+            TotalTargetMinutes = totalTargetMinutes,
+            FocusedMinutes = totalFocusedMinutes,
+            TotalFocusedMinutes = totalFocusedMinutes,
+            FocusRate = CalculateFocusRate(
+                totalFocusedMinutes,
+                totalTargetMinutes)
+        };
     }
 
-    public Task<DateRangeStatsDto> GetDateRangeStatsAsync(
+    public async Task<DateRangeStatsDto> GetDateRangeStatsAsync(
         DateTime startDate,
         DateTime endDate,
         int userId)
     {
-        throw new NotImplementedException();
+        var rangeStart = startDate.Date;
+        var rangeEnd = endDate.Date;
+
+        if (rangeStart > rangeEnd)
+        {
+            throw new ArgumentException(
+                "Başlangıç tarihi bitiş tarihinden sonra olamaz.");
+        }
+
+        var rangeEndExclusive = rangeEnd.AddDays(1);
+
+        var sessionTotals = await _context.StudySessions
+            .AsNoTracking()
+            .Where(session =>
+                session.UserId == userId &&
+                session.SessionDate >= rangeStart &&
+                session.SessionDate < rangeEndExclusive)
+            .GroupBy(session => 1)
+            .Select(group => new
+            {
+                TotalSessions = group.Count(),
+                TotalFocusedMinutes = group.Sum(
+                    session => session.FocusedMinutes),
+                TotalStudies = group
+                    .Select(session => session.StudyId)
+                    .Distinct()
+                    .Count()
+            })
+            .FirstOrDefaultAsync();
+
+        var totalTargetMinutes = await _context.Studies
+            .AsNoTracking()
+            .Where(study =>
+                study.UserId == userId &&
+                study.Sessions.Any(session =>
+                    session.UserId == userId &&
+                    session.SessionDate >= rangeStart &&
+                    session.SessionDate < rangeEndExclusive))
+            .SumAsync(study => (int?)study.TargetMinutes) ?? 0;
+
+        var totalFocusedMinutes =
+            sessionTotals?.TotalFocusedMinutes ?? 0;
+
+        return new DateRangeStatsDto
+        {
+            TotalSessions = sessionTotals?.TotalSessions ?? 0,
+            TotalFocusedMinutes = totalFocusedMinutes,
+            TotalStudies = sessionTotals?.TotalStudies ?? 0,
+            FocusRate = CalculateFocusRate(
+                totalFocusedMinutes,
+                totalTargetMinutes)
+        };
     }
 
-    public Task<List<CategoryStatsDto>> GetCategoryStatsAsync(
+    public async Task<List<CategoryStatsDto>> GetCategoryStatsAsync(
         int userId)
     {
-        throw new NotImplementedException();
+        return await _context.Categories
+            .AsNoTracking()
+            .Where(category => category.UserId == userId)
+            .OrderBy(category => category.CategoryName)
+            .Select(category => new CategoryStatsDto
+            {
+                CategoryId = category.Id,
+                CategoryName = category.CategoryName,
+                TotalStudies = _context.Studies.Count(study =>
+                    study.UserId == userId &&
+                    study.CategoryId == category.Id),
+                TotalTargetMinutes = _context.Studies
+                    .Where(study =>
+                        study.UserId == userId &&
+                        study.CategoryId == category.Id)
+                    .Sum(study => (int?)study.TargetMinutes) ?? 0,
+                TotalFocusedMinutes = _context.StudySessions
+                    .Where(session =>
+                        session.UserId == userId &&
+                        session.Study.CategoryId == category.Id)
+                    .Sum(session => (int?)session.FocusedMinutes) ?? 0
+            })
+            .ToListAsync();
+    }
+
+    private static double CalculateFocusRate(
+        int focusedMinutes,
+        int targetMinutes)
+    {
+        if (targetMinutes <= 0)
+        {
+            return 0;
+        }
+
+        return Math.Round(
+            focusedMinutes / (double)targetMinutes * 100,
+            2);
     }
 }
