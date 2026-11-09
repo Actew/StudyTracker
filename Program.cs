@@ -7,6 +7,10 @@ using StudyTracker.API.Services;
 using System.Text;
 using StudyTracker.API.Middleware;
 using Npgsql;
+using System.Globalization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Mvc;
+using StudyTracker.API.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,6 +21,38 @@ builder.Services.AddScoped<IStudyService, StudyService>();
 builder.Services.AddScoped<IStudySessionService, StudySessionService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(LoginProtection.RateLimitPolicy, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            // Use the actual peer address; do not trust arbitrary forwarded headers.
+            context.Connection.RemoteIpAddress?.MapToIPv6().ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = LoginProtection.RequestsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            context.HttpContext.Response.Headers.RetryAfter =
+                Math.Ceiling(retryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+        }
+
+        await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails
+        {
+            Status = StatusCodes.Status429TooManyRequests,
+            Title = "Çok fazla giriş isteği.",
+            Detail = "Lütfen belirtilen bekleme süresinden sonra tekrar deneyin."
+        }, cancellationToken: cancellationToken);
+    };
+});
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(option =>
@@ -123,10 +159,13 @@ if (app.Environment.IsDevelopment())
 }
 
 
+app.UseRouting();
 app.UseCors("FrontendPolicy");
 
 // HTTP isteklerini HTTPS'e yönlendirir.
 app.UseHttpsRedirection();
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

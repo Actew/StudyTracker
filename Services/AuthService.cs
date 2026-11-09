@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using StudyTracker.API.DTOs;
 using StudyTracker.API.Models;
+using StudyTracker.API.Security;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -39,34 +40,56 @@ namespace StudyTracker.API.Services
                 return null;
             }
 
-            var passwordHasher = new PasswordHasher<User>();
-
-            var hashedPassword =
-                passwordHasher.HashPassword(null!, dto.Password);
-
             var user = new User
             {
                 FirstName = dto.FirstName,
                 LastName = dto.LastName,
-                Email = dto.Email,
-                PasswordHash = hashedPassword
+                Email = dto.Email
             };
+
+            user.PasswordHash = _passwordHasher.HashPassword(user, dto.Password);
 
             _context.Users.Add(user);
 
+            var refreshToken = CreateRefreshToken(user);
+            _context.RefreshTokens.Add(refreshToken);
             await _context.SaveChangesAsync();
+
+            var response = CreateAuthResponse(user);
+            response.RefreshToken = refreshToken.Token;
   
-            return CreateAuthResponse(user);
+            return response;
 
         }
         public async Task<AuthResponseDto?> LoginAsync(LoginDto dto)
         {
+            // A PostgreSQL row lock serializes login decisions for this account,
+            // including requests handled by different API instances.
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+
             var user = await _context.Users
-                .FirstOrDefaultAsync(u => u.Email == dto.Email);
+                .FromSqlInterpolated($"""
+                    SELECT * FROM "Users" WHERE "Email" = {dto.Email} FOR UPDATE
+                    """)
+                .FirstOrDefaultAsync();
 
             if (user == null)
             {
                 return null;
+            }
+
+            // Read the clock after acquiring the lock, not before waiting for it.
+            var now = DateTime.UtcNow;
+
+            if (user.LockoutEndAt.HasValue && user.LockoutEndAt.Value > now)
+            {
+                return null;
+            }
+
+            if (user.LockoutEndAt.HasValue)
+            {
+                user.FailedLoginAttempts = 0;
+                user.LockoutEndAt = null;
             }
 
             var result = _passwordHasher.VerifyHashedPassword(
@@ -76,63 +99,75 @@ namespace StudyTracker.API.Services
 
             if (result == PasswordVerificationResult.Failed)
             {
+                user.FailedLoginAttempts++;
+
+                if (user.FailedLoginAttempts >= LoginProtection.MaxFailedAttempts)
+                {
+                    user.LockoutEndAt = now.AddMinutes(LoginProtection.LockoutMinutes);
+                }
+
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
                 return null;
             }
+
+            user.FailedLoginAttempts = 0;
+            user.LockoutEndAt = null;
 
             if (result == PasswordVerificationResult.SuccessRehashNeeded)
             {
                 user.PasswordHash = _passwordHasher.HashPassword(user, dto.Password);
 
-                await _context.SaveChangesAsync();
             }
 
-            
 
-            var refreshTokenValue = GenerateRefreshToken();
 
-            var refreshToken = new RefreshToken
-            {
-                Token = refreshTokenValue,
-                UserId = user.Id,
-                CreatedAt = DateTime.UtcNow,
-                ExpiresAt = DateTime.UtcNow.AddDays(7)
-
-            };
-
+            var refreshToken = CreateRefreshToken(user, dto.RememberMe);
             _context.RefreshTokens.Add(refreshToken);
 
-            await _context.SaveChangesAsync();
-
             var response = CreateAuthResponse(user);
+            response.RefreshToken = refreshToken.Token;
 
-            response.RefreshToken = refreshTokenValue;
-            
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+
             return response;
         }
 
         private AuthResponseDto CreateAuthResponse(User user)
         {
-            var token = GenerateJwtToken(user);
+            if (!int.TryParse(
+                _configuration["JWT:ExpireMinutes"],
+                out var expiresMinutes)
+                 || expiresMinutes <= 0)
+
+            {
+                throw new InvalidOperationException(
+                    "Jwt:ExpireMinutes must be a positive integer.");
+            }
+
+            var expiresAt = DateTime.UtcNow.AddMinutes(expiresMinutes);
+
+            var token = GenerateJwtToken(user, expiresAt);
 
             return new AuthResponseDto
             {
                 AccessToken = token,
-
-                ExpiresAt = DateTime.UtcNow.AddMinutes(
-                    Convert.ToDouble(_configuration["Jwt:ExpiresMinutes"])),
-
-                    User = new UserDto
-                    {
-                        Id = user.Id,
-                        FirstName = user.FirstName,
-                        LastName = user.LastName,
-                        Email = user.Email
-                    }
+                ExpiresAt = expiresAt,
+                User = new UserDto
+                {
+                    Id = user.Id,
+                    FirstName = user.FirstName,
+                    LastName = user.LastName,
+                    Email = user.Email
+                }
             };
-        }
+         }
 
 
-        private string GenerateJwtToken(User user)
+        private string GenerateJwtToken(
+            User user,
+            DateTime expiresAt)
         //Claim = Token'ın içinde bulunan, sunucunun doğruladığı kullanıcı bilgisi.
         //Claim'ler kullanıcının yazdığı bilgiler değildir.
 
@@ -165,8 +200,7 @@ namespace StudyTracker.API.Services
                 issuer: _configuration["Jwt:Issuer"],
                 audience: _configuration["Jwt:Audience"],
                 claims: claims,
-                expires: DateTime.UtcNow.AddMinutes(
-                    Convert.ToDouble(_configuration["Jwt:ExpireMinutes"])),
+                expires: expiresAt,
                 signingCredentials: credentials);
 
             return new JwtSecurityTokenHandler()
@@ -186,13 +220,19 @@ namespace StudyTracker.API.Services
                 .Include(rt => rt.User)
                 .FirstOrDefaultAsync(rt => rt.Token == dto.RefreshToken);
 
-            if (existingRefreshToken == null)
+            var now = DateTime.UtcNow;
+
+            if (existingRefreshToken == null ||
+                existingRefreshToken.ExpiresAt <= now)
                 return null;
 
             if (existingRefreshToken.RevokedAt != null)
+            {
                 return null;
+            }
 
-            existingRefreshToken.RevokedAt = DateTime.UtcNow;
+
+            existingRefreshToken.RevokedAt = now;
 
             var newRefreshTokenValue = GenerateRefreshToken();
 
@@ -200,8 +240,8 @@ namespace StudyTracker.API.Services
             {
                 Token = newRefreshTokenValue,
                 UserId = existingRefreshToken.UserId,
-                CreatedAt = DateTime.UtcNow,
-                ExpiresAt = DateTime.UtcNow.AddDays(7)
+                CreatedAt = now,
+                ExpiresAt = existingRefreshToken.ExpiresAt
             };
 
             _context.RefreshTokens.Add(newRefreshToken);
@@ -213,6 +253,23 @@ namespace StudyTracker.API.Services
             response.RefreshToken = newRefreshTokenValue;
 
             return response;
+        }
+
+
+        private RefreshToken CreateRefreshToken(
+            User user,
+            bool rememberMe = false)
+        {
+            var now = DateTime.UtcNow;
+            var lifetimeDays = rememberMe ? 30 : 1;
+
+            return new RefreshToken
+            {
+                Token = GenerateRefreshToken(),
+                User = user,
+                CreatedAt = now,
+                ExpiresAt = now.AddDays(lifetimeDays)
+            };
         }
 
         public async Task<bool> RevokeTokenAsync(RevokeTokenRequestDto dto)

@@ -1,6 +1,8 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using StudyTracker.API.DTOs;
 using StudyTracker.API.Services;
+using Microsoft.AspNetCore.RateLimiting;
+using StudyTracker.API.Security;
 
 
 namespace StudyTracker.API.Controller
@@ -28,6 +30,7 @@ namespace StudyTracker.API.Controller
             return Ok(result);
         }
         [HttpPost("login")]
+        [EnableRateLimiting(LoginProtection.RateLimitPolicy)]
         public async Task<ActionResult<AuthResponseDto>> Login(
             LoginDto dto)
         {
@@ -35,7 +38,8 @@ namespace StudyTracker.API.Controller
 
             if(result  ==null)
             {
-                return Unauthorized("E-posta veya şifre hatalı.");
+                // Keep missing account, wrong password and lockout indistinguishable.
+                return Unauthorized("Giriş başarısız. Bilgilerinizi kontrol edin veya daha sonra tekrar deneyin.");
             }
 
             return Ok(result);

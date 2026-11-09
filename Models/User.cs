@@ -31,4 +31,9 @@ public class User
     public ICollection<StudySession> StudySessions { get; set; } = new List<StudySession>();
 
     public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
+
+    public int FailedLoginAttempts { get; set; }
+
+    public DateTime? LockoutEndAt { get; set; }
+
 }
