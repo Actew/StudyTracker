@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using System.Net.Sockets;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 using StudyTracker.API.DTOs;
@@ -30,7 +32,17 @@ await using (var db = new AppDbContext(options))
 {
     if ((await db.Database.GetAppliedMigrationsAsync()).Any())
         throw new InvalidOperationException("Test database must have no applied migrations.");
+    await db.GetService<IMigrator>().MigrateAsync("20261109124417_AddLoginProtection");
+    var legacyPasswordHash = new PasswordHasher<User>().HashPassword(new User(), testPassword);
+    await db.Database.ExecuteSqlInterpolatedAsync($"""
+        INSERT INTO "Users" ("FirstName", "LastName", "Email", "PasswordHash", "CreatedAt")
+        VALUES ('Legacy', 'Test', {" Legacy@Example.Test "}, {legacyPasswordHash}, {DateTime.UtcNow})
+        """);
     await db.Database.MigrateAsync();
+    var legacyUser = await db.Users.AsNoTracking().SingleAsync();
+    Check(legacyUser.Email == " Legacy@Example.Test " && legacyUser.NormalizedEmail == "LEGACY@EXAMPLE.TEST",
+        "Migration backfills existing email without changing original email");
+    await db.Users.Where(u => u.Id == legacyUser.Id).ExecuteDeleteAsync();
 }
 
 var registered = await Register("lockout@example.test");
@@ -41,7 +53,11 @@ await using (var db = new AppDbContext(options))
     var user = await db.Users.SingleAsync();
     Check(new PasswordHasher<User>().VerifyHashedPassword(user, user.PasswordHash, testPassword) != PasswordVerificationResult.Failed,
         "Registered password can be verified");
+    Check(user.NormalizedEmail == "LOCKOUT@EXAMPLE.TEST", "Registration stores normalized email");
 }
+
+Check(await Register("LOCKOUT@EXAMPLE.TEST") == null, "Duplicate registration ignores email case");
+Check(await Login("  LoCkOuT@ExAmPlE.TeSt  ", testPassword) != null, "Service login normalizes case and surrounding whitespace");
 
 await Login("lockout@example.test", "wrong");
 await using (var db = new AppDbContext(options))
@@ -156,8 +172,16 @@ try
         await Task.Delay(250);
     }
     Check(ready, "Real API starts with isolated configuration");
-    using var success = await client.PostAsJsonAsync("/api/auth/login", new { email = "independent@example.test", password = testPassword, rememberMe = false });
-    Check(success.StatusCode == HttpStatusCode.OK, "HTTP login succeeds");
+    using var success = await client.PostAsJsonAsync("/api/auth/login", new { email = "INDEPENDENT@EXAMPLE.TEST", password = testPassword, rememberMe = false });
+    Check(success.StatusCode == HttpStatusCode.OK, "HTTP login ignores email case");
+    using var duplicate = await client.PostAsJsonAsync("/api/auth/register", new
+    {
+        firstName = "Duplicate", lastName = "Test", email = "INDEPENDENT@EXAMPLE.TEST",
+        password = testPassword, confirmPassword = testPassword
+    });
+    Check(duplicate.StatusCode == HttpStatusCode.BadRequest &&
+        (await duplicate.Content.ReadAsStringAsync()).Contains("zaten kullanılıyor"),
+        "HTTP duplicate registration reports existing email");
     string? failureBody = null;
     for (var i = 0; i < 9; i++)
     {
@@ -185,6 +209,11 @@ finally
     await api.WaitForExitAsync();
     await Task.WhenAll(output, errors);
 }
+var registrations = await Task.WhenAll(Register("Race@Example.Test"), Register("race@example.test"));
+Check(registrations.Count(r => r != null) == 1, "Concurrent equivalent registrations create only one account");
+await using (var db = new AppDbContext(options))
+    Check(await db.Users.CountAsync(u => u.NormalizedEmail == "RACE@EXAMPLE.TEST") == 1,
+        "Unique normalized email index prevents duplicate accounts");
 Console.WriteLine($"All {checks} auth checks passed.");
 
 AuthService Service(AppDbContext db) => new(db, config, new PasswordHasher<User>());

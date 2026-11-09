@@ -11,6 +11,7 @@ using System.Text;
 using static System.Net.WebRequestMethods;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration.UserSecrets;
+using Npgsql;
 
 namespace StudyTracker.API.Services
 {
@@ -32,10 +33,12 @@ namespace StudyTracker.API.Services
         }
         public async Task<AuthResponseDto?> RegisterAsync(RegisterDto dto)
         {
-            var userExists = await _context.Users
-                .AnyAsync(u => u.Email == dto.Email);
+            var normalizedEmail = NormalizeEmail(dto.Email);
 
-            if (userExists)
+            var userExist = await _context.Users
+                .AnyAsync(u => u.NormalizedEmail == normalizedEmail);
+
+            if (userExist)
             {
                 return null;
             }
@@ -44,7 +47,8 @@ namespace StudyTracker.API.Services
             {
                 FirstName = dto.FirstName,
                 LastName = dto.LastName,
-                Email = dto.Email
+                Email = dto.Email.Trim(),
+                NormalizedEmail = normalizedEmail
             };
 
             user.PasswordHash = _passwordHasher.HashPassword(user, dto.Password);
@@ -53,7 +57,20 @@ namespace StudyTracker.API.Services
 
             var refreshToken = CreateRefreshToken(user);
             _context.RefreshTokens.Add(refreshToken);
-            await _context.SaveChangesAsync();
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex) when (
+                ex.InnerException is PostgresException
+                {
+                    SqlState: PostgresErrorCodes.UniqueViolation,
+                    ConstraintName: "IX_Users_NormalizedEmail"
+                })
+            {
+                return null;
+            }
 
             var response = CreateAuthResponse(user);
             response.RefreshToken = refreshToken.Token;
@@ -67,9 +84,13 @@ namespace StudyTracker.API.Services
             // including requests handled by different API instances.
             await using var transaction = await _context.Database.BeginTransactionAsync();
 
+            var normalizedEmail = NormalizeEmail(dto.Email);
+
             var user = await _context.Users
                 .FromSqlInterpolated($"""
-                    SELECT * FROM "Users" WHERE "Email" = {dto.Email} FOR UPDATE
+                    SELECT * FROM "Users"
+                    WHERE "NormalizedEmail" = {normalizedEmail}
+                    FOR UPDATE
                     """)
                 .FirstOrDefaultAsync();
 
@@ -132,6 +153,11 @@ namespace StudyTracker.API.Services
             await transaction.CommitAsync();
 
             return response;
+        }
+
+        private static string NormalizeEmail(string email)
+        {
+            return email.Trim().ToUpperInvariant();
         }
 
         private AuthResponseDto CreateAuthResponse(User user)

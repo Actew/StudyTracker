@@ -18,6 +18,9 @@ public class User
     [EmailAddress]
     [StringLength(100)]
     public string Email { get; set; } = string.Empty;
+    [Required]
+    [StringLength(100)]
+    public string NormalizedEmail { get; set; } = string.Empty;
 
     [Required]
     [StringLength(500)]

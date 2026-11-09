@@ -15,6 +15,10 @@ parallel failures, account-specific five-attempt/five-minute lockout, successful
 login reset, lock expiration, RememberMe durations, refresh expiration/revocation,
 and actual HTTP login rate limiting (429, Retry-After, untrusted forwarded headers).
 
+Email checks also cover migration backfill for an existing account, normalized
+registration values, case-insensitive login, surrounding whitespace at the service
+boundary, duplicate HTTP registration, and concurrent equivalent registrations.
+
 Provision a fresh test database for each run and remove it afterward. No development
 connection string or user secrets are loaded by the runner. Test credentials and
 tokens must not be printed or committed.
