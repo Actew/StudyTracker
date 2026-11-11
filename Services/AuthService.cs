@@ -74,6 +74,8 @@ namespace StudyTracker.API.Services
 
             var response = CreateAuthResponse(user);
             response.RefreshToken = refreshToken.Token;
+
+            response.RefreshTokenExpiresAt = refreshToken.ExpiresAt;
   
             return response;
 
@@ -148,6 +150,8 @@ namespace StudyTracker.API.Services
 
             var response = CreateAuthResponse(user);
             response.RefreshToken = refreshToken.Token;
+
+            response.RefreshTokenExpiresAt = refreshToken.ExpiresAt;
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -275,6 +279,7 @@ namespace StudyTracker.API.Services
             await _context.SaveChangesAsync();
 
             var response = CreateAuthResponse(existingRefreshToken.User);
+            response.RefreshTokenExpiresAt = newRefreshToken.ExpiresAt;
 
             response.RefreshToken = newRefreshTokenValue;
 

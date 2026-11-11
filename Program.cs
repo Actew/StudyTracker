@@ -15,7 +15,7 @@ using StudyTracker.API.Security;
 var builder = WebApplication.CreateBuilder(args);
 
 // Controller yapılarını dependency injection sistemine ekler.
-builder.Services.AddControllers();
+builder.Services.AddControllersWithViews();
 
 builder.Services.AddScoped<IStudyService, StudyService>();
 builder.Services.AddScoped<IStudySessionService, StudySessionService>();
@@ -140,6 +140,18 @@ builder.Services.AddCors(options =>
 });
 
 
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+
+    options.Cookie.Name = "__Host-studytracker-csrf";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.Path = "/";
+});
+
+
 // AddScoped: Her HTTP isteği için bir tane StudyService nesnesi oluşturur.
 // İstek boyunca aynı nesne kullanılır, istek bittiğinde yaşam süresi sona erer.
 // AddTransient: Her ihtiyaç olduğunda yeni nesne oluşturur.
@@ -155,7 +167,57 @@ app.UseMiddleware<GlobalExceptionMiddleware>();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
-    app.UseSwaggerUI();
+
+    app.UseSwaggerUI(options =>
+    {
+        options.UseRequestInterceptor("""
+            (request) => {
+                return (async () => {
+                const url = new URL(request.url, window.location.origin);
+                const method = (request.method || "GET").toUpperCase();
+
+                const isSameOrigin =
+                    url.origin === window.location.origin;
+
+                const isAuthRequest =
+                    url.pathname.toLowerCase().startsWith("/api/auth/");
+
+                const needsCsrf =
+                    ["POST", "PUT", "PATCH", "DELETE"].includes(method);
+
+                if (!isSameOrigin || !isAuthRequest || !needsCsrf) {
+                    return request;
+                }
+
+                const headers = new Headers(request.headers || {});
+                const authorization = headers.get("Authorization");
+
+                const csrfResponse = await fetch("/api/Auth/csrf", {
+                    credentials: "same-origin",
+                    cache: "no-store",
+                    headers: authorization
+                        ? { "Authorization": authorization }
+                        : {}
+                });
+
+                if (!csrfResponse.ok) {
+                    throw new Error("CSRF tokenı alınamadı.");
+                }
+
+                const data = await csrfResponse.json();
+
+                if (!data.csrfToken) {
+                    throw new Error("CSRF cevabında token bulunamadı.");
+                }
+
+                request.headers = request.headers || {};
+                request.headers["X-CSRF-TOKEN"] = data.csrfToken;
+
+                return request;
+                })();
+            }
+            """);
+    });
 }
 
 

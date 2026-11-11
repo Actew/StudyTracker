@@ -5,10 +5,10 @@ namespace StudyTracker.API.DTOs
     public class CreateCategoryDto
     {
         [Required]
-        [StringLength(100)]
+        [StringLength(50)]
         public string CategoryName { get; set; } = string.Empty;
 
-        [StringLength(500)]
+        [StringLength(100)]
         public string? CategoryDescription { get; set; }
     }
 }

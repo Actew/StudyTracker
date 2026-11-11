@@ -61,7 +61,7 @@ public class CategoryController : ControllerBase
         var category = new Category
         {
             CategoryName = dto.CategoryName,
-            CategoryDescription = dto.CategoryDescription,
+            CategoryDescription = dto.CategoryDescription ?? string.Empty,
             UserId = userId,
             CreatedDate = DateTime.UtcNow,
             UpdateTime = DateTime.UtcNow
@@ -92,7 +92,7 @@ public class CategoryController : ControllerBase
             return NotFound();
 
         category.CategoryName = dto.CategoryName;
-        category.CategoryDescription = dto.CategoryDescription;
+        category.CategoryDescription = dto.CategoryDescription ?? string.Empty;
         category.UpdateTime = DateTime.UtcNow;
 
         await _context.SaveChangesAsync();
