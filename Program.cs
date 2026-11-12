@@ -19,6 +19,7 @@ if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32
 
 // Controller yapılarını dependency injection sistemine ekler.
 builder.Services.AddControllersWithViews();
+builder.Services.AddProblemDetails();
 
 builder.Services.AddScoped<IStudyService, StudyService>();
 builder.Services.AddScoped<CourseService>();
@@ -49,12 +50,10 @@ builder.Services.AddRateLimiter(options =>
                 Math.Ceiling(retryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture);
         }
 
-        await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails
-        {
-            Status = StatusCodes.Status429TooManyRequests,
-            Title = "Çok fazla giriş isteği.",
-            Detail = "Lütfen belirtilen bekleme süresinden sonra tekrar deneyin."
-        }, cancellationToken: cancellationToken);
+        context.HttpContext.Response.Headers.CacheControl = "no-store";
+        await Results.Problem(statusCode: 429, title: "Çok fazla giriş isteği.",
+            detail: "Lütfen belirtilen bekleme süresinden sonra tekrar deneyin.")
+            .ExecuteAsync(context.HttpContext);
     };
 });
 
@@ -66,6 +65,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuer = true,
             ValidateAudience = true,
             ValidateLifetime = true,
+            ClockSkew = TimeSpan.Zero,
             ValidateIssuerSigningKey = true,
 
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
@@ -73,6 +73,20 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
             IssuerSigningKey = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(jwtKey))
+        };
+        option.IncludeErrorDetails = false;
+        option.Events = new JwtBearerEvents
+        {
+            OnChallenge = context =>
+            {
+                context.HandleResponse();
+                context.Response.Headers.WWWAuthenticate = "Bearer";
+                context.Response.Headers.CacheControl = "no-store";
+                return Results.Problem(statusCode: 401, title: "Oturum doğrulanamadı.",
+                    detail: "Access token eksik, geçersiz veya süresi dolmuş.").ExecuteAsync(context.HttpContext);
+            },
+            OnForbidden = context => Results.Problem(statusCode: 403,
+                title: "Bu işlem için yetkiniz yok.").ExecuteAsync(context.HttpContext)
         };
     });
 builder.Services.AddAuthorization();
@@ -132,17 +146,25 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 
 
+// Credentialed CORS uses explicit HTTPS origins; an empty production list denies cross-origin access.
+var frontendOrigins = builder.Configuration.GetSection("Frontend:AllowedOrigins").Get<string[]>()
+    ?? Array.Empty<string>();
+foreach (var origin in frontendOrigins)
+{
+    if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) ||
+        uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo) ||
+        origin != uri.GetLeftPart(UriPartial.Authority))
+        throw new InvalidOperationException("Frontend:AllowedOrigins yalnızca açık HTTPS origin değerleri içermeli; yol, son / veya * kullanmayın.");
+}
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendPolicy", policy =>
     {
-        policy
-            .WithOrigins("http://localhost:5173")
-            .AllowAnyHeader()
-            .AllowAnyMethod();
+        if (frontendOrigins.Length > 0) policy.WithOrigins(frontendOrigins);
+        policy.AllowAnyHeader().AllowAnyMethod().AllowCredentials()
+            .WithExposedHeaders("Retry-After");
     });
 });
-
 
 builder.Services.AddAntiforgery(options =>
 {
@@ -170,63 +192,43 @@ app.UseMiddleware<GlobalExceptionMiddleware>();
 // Uygulama geliştirme ortamında çalışıyorsa Swagger arayüzünü etkinleştirir.
 if (app.Environment.IsDevelopment())
 {
+    app.MapGet("/swagger/csrf.js", (HttpContext context) =>
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.Text(SwaggerCsrf.Script, "application/javascript");
+    }).ExcludeFromDescription();
+
     app.UseSwagger();
 
     app.UseSwaggerUI(options =>
     {
-        options.UseRequestInterceptor("""
-            (request) => {
-                return (async () => {
-                    const url = new URL(request.url, window.location.origin);
-                    const method = (request.method || "GET").toUpperCase();
+        // Swagger config contains security behavior; never reuse stale development config.
+        options.CacheLifetime = null;
+        var defaultIndex = options.IndexStream;
+        var configVersion = typeof(AuthService).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+        options.IndexStream = () =>
+        {
+            using var index = defaultIndex();
+            using var reader = new StreamReader(index);
+            var html = reader.ReadToEnd().Replace("src=\"index.js\"",
+                $"src=\"index.js?v={configVersion}\"");
+            return new MemoryStream(Encoding.UTF8.GetBytes(html));
+        };
 
-                    const isSameOrigin =
-                        url.origin === window.location.origin;
-
-                    const isAuthRequest =
-                        url.pathname.toLowerCase().startsWith("/api/auth/");
-
-                    const needsCsrf =
-                        ["POST", "PUT", "PATCH", "DELETE"].includes(method);
-
-                    if (!isSameOrigin || !isAuthRequest || !needsCsrf) {
-                        return request;
-                    }
-
-                    const headers = new Headers(request.headers || {});
-                    const authorization = headers.get("Authorization");
-
-                    const csrfResponse = await fetch("/api/Auth/csrf", {
-                        credentials: "same-origin",
-                        cache: "no-store",
-                        headers: authorization
-                            ? { "Authorization": authorization }
-                            : {}
-                    });
-
-                    if (!csrfResponse.ok) {
-                        throw new Error("CSRF tokenı alınamadı.");
-                    }
-
-                    const data = await csrfResponse.json();
-
-                    if (!data.csrfToken) {
-                        throw new Error("CSRF cevabında token bulunamadı.");
-                    }
-
-                    request.headers = request.headers || {};
-                    request.headers["X-CSRF-TOKEN"] = data.csrfToken;
-
-                    return request;
-                })();
-            }
-            """);
+        options.InjectJavascript($"/swagger/csrf.js?v={configVersion}");
+        options.UseRequestInterceptor("(request) => { return window.studyTrackerCsrf(request); }");
     });
 }
 
 
 app.UseRouting();
 app.UseCors("FrontendPolicy");
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api/Auth", StringComparison.OrdinalIgnoreCase))
+        context.Response.Headers.CacheControl = "no-store";
+    await next(context);
+});
 
 // HTTP isteklerini HTTPS'e yönlendirir.
 app.UseHttpsRedirection();

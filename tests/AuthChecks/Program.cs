@@ -181,7 +181,7 @@ try
         firstName = "Duplicate", lastName = "Test", email = "INDEPENDENT@EXAMPLE.TEST",
         password = testPassword, confirmPassword = testPassword
     });
-    Check(duplicate.StatusCode == HttpStatusCode.BadRequest &&
+    Check(duplicate.StatusCode == HttpStatusCode.Conflict &&
         (await duplicate.Content.ReadAsStringAsync()).Contains("zaten kullanılıyor"),
         "HTTP duplicate registration reports existing email");
     string? failureBody = null;
@@ -194,7 +194,8 @@ try
             rememberMe = false
         });
         Check(denied.StatusCode == HttpStatusCode.Unauthorized, "HTTP invalid/locked login returns 401");
-        var body = await denied.Content.ReadAsStringAsync();
+        var problem = await denied.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonNode>();
+        var body = $"{problem!["status"]}|{problem["title"]}|{problem["detail"]}";
         if (failureBody == null) failureBody = body;
         Check(body == failureBody, "Locked and missing accounts use same response");
     }

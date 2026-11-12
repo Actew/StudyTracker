@@ -1,0 +1,126 @@
+# Browser session contract
+
+This contract describes the supported same-site HTTPS frontend and API deployment.
+The backend settings and HTTP checks are implemented; a frontend application is not included yet.
+
+## Tokens and cookies
+
+| Value | Client storage | Lifetime / behavior |
+| --- | --- | --- |
+| Access token | Frontend memory, never localStorage | `expiresAt` in the auth response; send as Bearer on protected API requests |
+| Refresh token | API's HttpOnly, Secure, host-only cookie | 1 day for RememberMe=false, 30 days for true; registration defaults to 1 day |
+| CSRF cookie | HttpOnly, Secure, host-only cookie | Paired with the CSRF request token; browser manages it |
+| CSRF request token | Frontend memory | Obtain from GET /api/Auth/csrf; send in X-CSRF-TOKEN on every Auth POST |
+
+Both cookies use `SameSite=Strict`, `Path=/`, no Domain attribute and `__Host-` names.
+The frontend never reads or writes either cookie directly. A refresh response rotates the token
+and cookie but preserves the absolute session expiry. There is no sliding extension beyond
+the original 1/30-day lifetime. RememberMe=false still has a persistent one-day cookie;
+it is not a guarantee of logout when the browser closes. Registration has no RememberMe option.
+
+Auth responses use `Cache-Control: no-store`. JWT validation has no additional clock-skew
+grace period. Server clocks must be synchronized. On logout, the refresh token is revoked and
+its cookie is deleted; an already issued access token remains valid until its own expiration.
+
+## CORS and HTTPS
+
+Development API: `https://localhost:7058`.
+Allowed development frontend: **`https://localhost:5173`**.
+Configure the future frontend dev server for HTTPS using a trusted localhost certificate.
+`http://localhost:5173` is intentionally not allowed: a different scheme is cross-site for cookies.
+Swagger itself is served from the API origin and requires no cross-origin exception.
+
+Origins are configured in `Frontend:AllowedOrigins`. In production there are no default
+cross-origin permissions. Configure explicit HTTPS origins, for example:
+
+```text
+Frontend__AllowedOrigins__0=https://app.example.com
+```
+
+Use an API on the same site, such as `https://api.example.com`, or a same-origin reverse proxy.
+A frontend and API on different registrable domains require a new cookie/deployment design;
+adding the frontend to CORS alone does not override SameSite=Strict.
+Origins cannot contain wildcards, credentials, URL paths or trailing slashes.
+Credentialed responses permit only configured origins. Retry-After is exposed to JavaScript.
+CORS controls browser access to responses; CSRF validation is still required for Auth POSTs.
+
+## Responses
+
+| Request / condition | Status | Frontend behavior |
+| --- | --- | --- |
+| Register or login succeeds | 200 | Keep accessToken and user in memory; browser saves refresh cookie |
+| Duplicate normalized email | 409 | Show registration error |
+| Invalid input or missing/invalid CSRF | 400 | Read validation errors; fix input or obtain a fresh CSRF token |
+| Wrong password, unknown account or temporary lockout | 401 | Show the same generic login failure |
+| Access token missing, invalid or expired | 401 | Try one coordinated refresh, then retry original protected request once |
+| Refresh succeeds | 200 | Replace in-memory access token; cookie rotates automatically |
+| Refresh cookie missing, invalid, expired or revoked | 401 | Clear frontend auth state and show login; invalid cookie is deleted |
+| Logout, including repeated logout | 204 | Clear frontend auth state; do not parse a JSON body |
+| Valid identity lacks permission | 403 | Show permission error; do not loop on refresh |
+| Too many login attempts | 429 | Honor Retry-After seconds; do not retry immediately |
+
+Expected auth failures and Bearer challenges use `application/problem+json` with
+`type`, `title`, `status` and optional `detail`. Model validation can additionally include
+an `errors` dictionary keyed by field. Trace identifiers may differ between requests;
+frontend decisions must use status, not exact text comparison.
+This contract does not yet replace every unexpected-error response in the legacy middleware.
+
+Successful auth JSON:
+
+```json
+{
+  "accessToken": "<jwt>",
+  "expiresAt": "2026-11-12T12:00:00Z",
+  "user": { "id": 1, "firstName": "Demo", "lastName": "User", "email": "demo@example.com" }
+}
+```
+
+`refreshToken` and its expiry are never included in the JSON response.
+
+## Frontend request example
+
+```javascript
+const api = "https://localhost:7058";
+
+async function authPost(action, body) {
+  const csrfResponse = await fetch(`${api}/api/Auth/csrf`, {
+    credentials: "include",
+    cache: "no-store"
+  });
+  if (!csrfResponse.ok) throw new Error("CSRF token could not be obtained");
+  const { csrfToken } = await csrfResponse.json();
+  const headers = { "X-CSRF-TOKEN": csrfToken };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+
+  // Auth requests use cookies, without a Bearer header. The token request and
+  // POST therefore share the same anonymous claims context for CSRF validation.
+  return fetch(`${api}/api/Auth/${action}`, {
+    method: "POST",
+    credentials: "include",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+}
+```
+
+Use `authPost("login", {email, password, rememberMe})`, `authPost("refresh")` and
+`authPost("revoke")`. Inspect `response.ok` / `response.status` before reading JSON.
+Obtain a fresh CSRF request token after changing the authentication context.
+
+On page reload, start with an empty access token and call refresh to restore a valid session.
+Coordinate concurrent refresh attempts through a single shared Promise. Do not automatically
+refresh in response to a 401 from login or refresh itself, and never create an infinite retry loop.
+If a refresh fails, clear user/access-token state and return to login. On logout, do not claim
+server revocation succeeded if a network or 5xx failure prevented it; permit a retry.
+
+## Verification and limits
+
+`tests/ApiChecks` covers trusted/untrusted CORS preflights, exposed error headers,
+cookie flags, JWT expiry, ProblemDetails responses, rotation and logout. The auth suite
+also verifies account lockout and 429 / Retry-After. `swagger-interceptor.mjs` exercises
+Swagger's JSON loader and rejects stale/broken interceptor patterns.
+These are backend HTTP checks, not a completed cross-origin frontend browser E2E suite.
+Concurrent refresh-reuse protection and refresh-token hashing at rest remain separate hardening work.
+
+References: [Microsoft CORS](https://learn.microsoft.com/en-us/aspnet/core/security/cors?view=aspnetcore-10.0),
+[MDN cookie behavior](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies).

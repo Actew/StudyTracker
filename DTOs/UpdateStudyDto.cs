@@ -1,5 +1,7 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
+using System.ComponentModel.DataAnnotations;
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public class UpdateStudyDto
 {
     [Required]
@@ -16,7 +18,4 @@ public class UpdateStudyDto
 
     [Range(1, int.MaxValue)]
     public int CategoryId { get; set; }
-
-    [Range(0, 1440)]
-    public int FocusedMinutes { get; set; }
 }

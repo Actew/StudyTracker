@@ -116,8 +116,8 @@ erDiagram
 
 **Naming:** the public Course resource maps to the existing `Study` entity / `Studies` table.
 `StudySession.StudyId` is exposed as `courseId` in the new API. This keeps existing data and
-foreign keys intact instead of creating duplicate course tables. No new schema migration is needed.
-Focused minutes on the public course API are calculated from sessions, not accepted as a second total.
+foreign keys intact instead of creating duplicate course tables. The naming adapter itself requires no schema change.
+Focused minutes on both Course and Study APIs are calculated from sessions. The redundant Study column and input fields were removed through a guarded migration; see [the duration migration guide](docs/study-duration-migration.md).
 
 Controllers handle HTTP; CourseService / StudySessionService handle the data operations;
 EF Core persists entities; response DTOs exclude password hashes and navigation graphs.
@@ -131,9 +131,11 @@ authentication. Auth POST endpoints additionally require a valid `X-CSRF-TOKEN` 
 its paired cookie. Fetch `/api/Auth/csrf` first, then send the returned `csrfToken` in that header.
 Refresh tokens never appear in JSON responses. Cookies require HTTPS.
 
-A future frontend should keep access tokens in memory and send cookies using `credentials`.
-Cross-origin frontend HTTPS, explicit credentialed CORS and deployment origins still need
-configuration; this repository currently provides the same-origin Swagger workflow.
+A future frontend should keep access tokens in memory and send cookies using `credentials: "include"`.
+Credentialed CORS is configured for `https://localhost:5173` in Development; production origins
+must be explicitly configured. The frontend must use HTTPS and share the API's site.
+See [the browser session contract](docs/session-contract.md) for response codes, CSRF,
+cookie lifetime, refresh/logout behavior and request examples.
 Refresh-token hashing at rest and concurrent refresh-reuse detection remain follow-up hardening.
 This is a portfolio backend, not a claim of completed production security.
 
@@ -145,6 +147,7 @@ dotnet build
 $env:STUDYTRACKER_TEST_CONNECTION = 'Host=localhost;Port=55433;Database=postgres;Username=studytracker;Password=<your-local-password>'
 dotnet run --project tests/ApiChecks/ApiChecks.csproj
 node tests/ApiChecks/swagger-interceptor.mjs
+dotnet run --project tests/DurationChecks/DurationChecks.csproj
 ```
 
 ApiChecks creates a unique `studytracker_api_test_*` database, applies every migration,
@@ -159,7 +162,7 @@ their own isolated-database instructions under `tests/`.
 - **Connection refused / 5433:** start the intended PostgreSQL instance and check host/port.
   Opening pgAdmin alone does not start PostgreSQL.
 - **Password authentication failed:** use the database role password; configure `Database:Password`.
-- **Auth POST returns 400:** inspect CSRF header and cookies. Hard-refresh Swagger after configuration changes.
+- **Auth POST returns 400:** inspect CSRF header and cookies. Swagger configuration is served without caching and its script URL changes with each build; hard-refresh once if upgrading from an older version.
 - **File locked on build:** stop the running API / Visual Studio debugger before rebuilding.
 - **JWT startup error:** configure `Jwt:Key` with at least 32 UTF-8 bytes.
 

@@ -10,6 +10,7 @@ namespace StudyTracker.API.Controller
     [Route("api/[controller]")]
     [ApiController]
     [AutoValidateAntiforgeryToken]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public class AuthController : ControllerBase
     {
         private readonly IAuthService _authService;
@@ -18,20 +19,23 @@ namespace StudyTracker.API.Controller
 
         public AuthController(
             IAuthService authService,
-             IAntiforgery antiforgery)
+            IAntiforgery antiforgery)
         {
             _authService = authService;
             _antiforgery = antiforgery;
         }
 
         [HttpPost("register")]
+        [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
         public async Task<ActionResult<AuthResponseDto>> Register(RegisterDto dto)
         {
             var result = await _authService.RegisterAsync(dto);
 
             if (result == null)
             {
-                return BadRequest("Bu e-posta adresi zaten kullanılıyor.");
+                return Problem(statusCode: 409, title: "Kayıt oluşturulamadı.",
+                    detail: "Bu e-posta adresi zaten kullanılıyor.");
             }
 
             SetRefreshTokenCookie(
@@ -40,6 +44,9 @@ namespace StudyTracker.API.Controller
             return Ok(result);
         }
         [HttpPost("login")]
+        [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
         [EnableRateLimiting(LoginProtection.RateLimitPolicy)]
         public async Task<ActionResult<AuthResponseDto>> Login(
             LoginDto dto)
@@ -49,7 +56,8 @@ namespace StudyTracker.API.Controller
             if (result == null)
             {
                 // Keep missing account, wrong password and lockout indistinguishable.
-                return Unauthorized("Giriş başarısız. Bilgilerinizi kontrol edin veya daha sonra tekrar deneyin.");
+                return Problem(statusCode: 401, title: "Giriş başarısız.",
+                    detail: "Bilgilerinizi kontrol edin veya daha sonra tekrar deneyin.");
             }
             SetRefreshTokenCookie(
                 result.RefreshToken,
@@ -60,7 +68,9 @@ namespace StudyTracker.API.Controller
         }
 
         [HttpPost("refresh")]
-        public async Task<IActionResult> RefreshToken()
+        [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+        public async Task<ActionResult<AuthResponseDto>> RefreshToken()
         {
             Response.Headers["Cache-Control"] = "no-store";
 
@@ -68,7 +78,9 @@ namespace StudyTracker.API.Controller
 
             if (string.IsNullOrWhiteSpace(refreshToken))
             {
-                return Unauthorized("Oturum yenilenemedi. Tekrar giriş yapın.");
+                DeleteRefreshTokenCookie();
+                return Problem(statusCode: 401, title: "Oturum yenilenemedi.",
+                    detail: "Tekrar giriş yapın.");
             }
 
             var response = await _authService.RefreshTokenAsync(
@@ -81,7 +93,8 @@ namespace StudyTracker.API.Controller
             {
                 DeleteRefreshTokenCookie();
 
-                return Unauthorized("Oturum yenilenemedi. Tekrar giriş yapın.");
+                return Problem(statusCode: 401, title: "Oturum yenilenemedi.",
+                    detail: "Tekrar giriş yapın.");
             }
 
             SetRefreshTokenCookie(
@@ -92,6 +105,7 @@ namespace StudyTracker.API.Controller
         }
 
         [HttpPost("revoke")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
         public async Task<IActionResult> RevokeToken()
         {
             Response.Headers["Cache-Control"] = "no-store";
@@ -113,16 +127,14 @@ namespace StudyTracker.API.Controller
         }
 
         [HttpGet("csrf")]
-        public IActionResult GetCsrfToken()
+        public ActionResult<CsrfTokenResponseDto> GetCsrfToken()
         {
             var tokens = _antiforgery.GetAndStoreTokens(HttpContext);
 
             Response.Headers["Cache-Control"] = "no-store";
 
-            return Ok(new
-            {
-                CsrfToken = tokens.RequestToken
-            });
+            return Ok(new CsrfTokenResponseDto(tokens.RequestToken
+                ?? throw new InvalidOperationException("CSRF tokenı oluşturulamadı.")));
         }
 
         private const string RefreshTokenCookieName =
@@ -136,33 +148,29 @@ namespace StudyTracker.API.Controller
             Response.Cookies.Append(
                 RefreshTokenCookieName,
                 refreshToken,
-                new CookieOptions
-                {
-                    HttpOnly = true,
-                    Secure = true,
-                    SameSite = SameSiteMode.Strict,
-                    Path = "/",
-                    Expires = new DateTimeOffset(expiresAt)
-                });
+                CreateRefreshCookieOptions(expiresAt));
             Response.Headers["Cache-Control"] = "no-store";
         }
+
+        private static CookieOptions CreateRefreshCookieOptions(DateTime? expiresAt = null) => new()
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+            Path = "/",
+            Expires = expiresAt.HasValue ? new DateTimeOffset(expiresAt.Value) : null
+        };
 
         private void DeleteRefreshTokenCookie()
         {
             Response.Cookies.Delete(
                 RefreshTokenCookieName,
-                new CookieOptions
-                {
-                    HttpOnly = true,
-                    Secure = true,
-                    SameSite = SameSiteMode.Strict,
-                    Path = "/"
-                });
+                CreateRefreshCookieOptions());
         }
 
 
 
 
 
-            }
+    }
 }

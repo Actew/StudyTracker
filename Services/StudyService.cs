@@ -101,7 +101,11 @@ public class StudyService : IStudyService
             TargetMinutes = study.TargetMinutes,
             IsCompleted = study.IsCompleted,
             IsArchived = study.IsArchived,
-            CategoryName = study.Category.CategoryName
+            CategoryName = study.Category.CategoryName,
+            CategoryId = study.CategoryId,
+            TotalFocusedMinutes = study.Sessions
+                .Where(session => session.UserId == study.UserId)
+                .Sum(session => (int?)session.FocusedMinutes) ?? 0
         });
     }
 
@@ -153,7 +157,7 @@ public class StudyService : IStudyService
         };
     }
 
-    public async Task<Study?> CreateStudyAsync(
+    public async Task<StudyDto?> CreateStudyAsync(
         CreateStudyDto dto,
         int userId)
     {
@@ -172,7 +176,6 @@ public class StudyService : IStudyService
             Title = dto.Title,
             Description = dto.Description,
             TargetMinutes = dto.TargetMinutes,
-            FocusedMinutes = dto.FocusedMinutes,
             IsCompleted = false,
             CreatedAt = DateTime.UtcNow,
             CategoryId = dto.CategoryId,
@@ -182,7 +185,7 @@ public class StudyService : IStudyService
         _context.Studies.Add(study);
         await _context.SaveChangesAsync();
 
-        return study;
+        return await GetStudyByIdAsync(study.Id, userId);
     }
 
     public async Task<bool> UpdateStudyAsync(
@@ -216,7 +219,6 @@ public class StudyService : IStudyService
         study.TargetMinutes = dto.TargetMinutes;
         study.IsCompleted = dto.IsCompleted;
         study.CategoryId = dto.CategoryId;
-        study.FocusedMinutes = dto.FocusedMinutes;
 
         await _context.SaveChangesAsync();
 

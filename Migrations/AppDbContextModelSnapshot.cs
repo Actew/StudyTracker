@@ -108,9 +108,6 @@ namespace StudyTracker.API.Migrations.PostgreSql
                     b.Property<string>("Description")
                         .HasColumnType("text");
 
-                    b.Property<int>("FocusedMinutes")
-                        .HasColumnType("integer");
-
                     b.Property<bool>("IsArchived")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")

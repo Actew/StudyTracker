@@ -1,5 +1,4 @@
-﻿using StudyTracker.API.Models;
-using System.ComponentModel.DataAnnotations;
+using StudyTracker.API.Models;
 
 namespace StudyTracker.API.Models
 {
@@ -22,8 +21,6 @@ namespace StudyTracker.API.Models
         public int CategoryId { get; set; }
 
         public Category Category { get; set; } = null!;
-        [Range(0, 1440)]
-        public int FocusedMinutes { get; set; }
 
         public ICollection<StudySession> Sessions { get; set; }
             = new List<StudySession>();

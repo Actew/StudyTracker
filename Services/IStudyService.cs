@@ -1,5 +1,4 @@
-﻿using StudyTracker.API.DTOs;
-using StudyTracker.API.Models;
+using StudyTracker.API.DTOs;
 
 namespace StudyTracker.API.Services;
 
@@ -9,7 +8,7 @@ public interface IStudyService
 
     Task<StudyDto?> GetStudyByIdAsync(int id, int userId);
 
-    Task<Study?> CreateStudyAsync(CreateStudyDto dto, int userId);
+    Task<StudyDto?> CreateStudyAsync(CreateStudyDto dto, int userId);
 
     Task<bool> UpdateStudyAsync(int id, UpdateStudyDto dto, int userId);
 

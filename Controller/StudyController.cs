@@ -2,7 +2,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StudyTracker.API.DTOs;
-using StudyTracker.API.Models;
 using StudyTracker.API.Services;
 
 namespace StudyTracker.API.Controller;
@@ -56,7 +55,7 @@ public async Task<ActionResult<PagedResult<StudyDto>>> GetStudies(
 
     [Authorize]
     [HttpPost]
-    public async Task<ActionResult<Study>> CreateStudy(CreateStudyDto dto)
+    public async Task<ActionResult<StudyDto>> CreateStudy(CreateStudyDto dto)
     {
         var userId = _currentUserService.UserId;
 
