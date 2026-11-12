@@ -1,7 +1,6 @@
-﻿namespace StudyTracker.API.Services
+namespace StudyTracker.API.Services;
+
+public interface ICurrentUserService
 {
-    public interface ICurrentUserService
-    {
-        int UserId { get; }
-    }
+    int UserId { get; }
 }

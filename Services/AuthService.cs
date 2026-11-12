@@ -1,325 +1,314 @@
-﻿using Microsoft.AspNetCore.DataProtection;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 using StudyTracker.API.DTOs;
 using StudyTracker.API.Models;
 using StudyTracker.API.Security;
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Text;
-using static System.Net.WebRequestMethods;
-using System.Security.Cryptography;
-using Microsoft.Extensions.Configuration.UserSecrets;
-using Npgsql;
 
-namespace StudyTracker.API.Services
+namespace StudyTracker.API.Services;
+
+public class AuthService : IAuthService
 {
-    public class AuthService : IAuthService
+    private readonly AppDbContext _context;
+    private readonly IConfiguration _configuration;
+    private readonly IPasswordHasher<User> _passwordHasher;
+
+    public AuthService(
+        AppDbContext context,
+        IConfiguration configuration,
+        IPasswordHasher<User> passwordHasher)
     {
-        private readonly AppDbContext _context;
-        private readonly IConfiguration _configuration;
-        private readonly IPasswordHasher<User> _passwordHasher;
+        _context = context;
+        _configuration = configuration;
+        _passwordHasher = passwordHasher;
+    }
+    public async Task<AuthResponseDto?> RegisterAsync(RegisterDto dto)
+    {
+        var normalizedEmail = NormalizeEmail(dto.Email);
 
+        var userExist = await _context.Users
+            .AnyAsync(u => u.NormalizedEmail == normalizedEmail);
 
-        public AuthService(
-            AppDbContext context,
-            IConfiguration configuration,
-            IPasswordHasher<User> passwordHasher)
+        if (userExist)
         {
-            _context = context;
-            _configuration = configuration;
-            _passwordHasher = passwordHasher;
+            return null;
         }
-        public async Task<AuthResponseDto?> RegisterAsync(RegisterDto dto)
+
+        var user = new User
         {
-            var normalizedEmail = NormalizeEmail(dto.Email);
+            FirstName = dto.FirstName,
+            LastName = dto.LastName,
+            Email = dto.Email.Trim(),
+            NormalizedEmail = normalizedEmail
+        };
 
-            var userExist = await _context.Users
-                .AnyAsync(u => u.NormalizedEmail == normalizedEmail);
+        user.PasswordHash = _passwordHasher.HashPassword(user, dto.Password);
 
-            if (userExist)
-            {
-                return null;
-            }
+        _context.Users.Add(user);
 
-            var user = new User
-            {
-                FirstName = dto.FirstName,
-                LastName = dto.LastName,
-                Email = dto.Email.Trim(),
-                NormalizedEmail = normalizedEmail
-            };
+        var refreshToken = CreateRefreshToken(user);
+        _context.RefreshTokens.Add(refreshToken);
 
-            user.PasswordHash = _passwordHasher.HashPassword(user, dto.Password);
-
-            _context.Users.Add(user);
-
-            var refreshToken = CreateRefreshToken(user);
-            _context.RefreshTokens.Add(refreshToken);
-
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateException ex) when (
-                ex.InnerException is PostgresException
-                {
-                    SqlState: PostgresErrorCodes.UniqueViolation,
-                    ConstraintName: "IX_Users_NormalizedEmail"
-                })
-            {
-                return null;
-            }
-
-            var response = CreateAuthResponse(user);
-            response.RefreshToken = refreshToken.Token;
-
-            response.RefreshTokenExpiresAt = refreshToken.ExpiresAt;
-  
-            return response;
-
+        try
+        {
+            await _context.SaveChangesAsync();
         }
-        public async Task<AuthResponseDto?> LoginAsync(LoginDto dto)
+        catch (DbUpdateException ex) when (
+            ex.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "IX_Users_NormalizedEmail"
+            })
         {
-            // A PostgreSQL row lock serializes login decisions for this account,
-            // including requests handled by different API instances.
-            await using var transaction = await _context.Database.BeginTransactionAsync();
+            return null;
+        }
 
-            var normalizedEmail = NormalizeEmail(dto.Email);
+        var response = CreateAuthResponse(user);
+        response.RefreshToken = refreshToken.Token;
 
-            var user = await _context.Users
-                .FromSqlInterpolated($"""
-                    SELECT * FROM "Users"
-                    WHERE "NormalizedEmail" = {normalizedEmail}
-                    FOR UPDATE
-                    """)
-                .FirstOrDefaultAsync();
+        response.RefreshTokenExpiresAt = refreshToken.ExpiresAt;
 
-            if (user == null)
-            {
-                return null;
-            }
+        return response;
 
-            // Read the clock after acquiring the lock, not before waiting for it.
-            var now = DateTime.UtcNow;
+    }
+    public async Task<AuthResponseDto?> LoginAsync(LoginDto dto)
+    {
+        // A PostgreSQL row lock serializes login decisions for this account,
+        // including requests handled by different API instances.
+        await using var transaction = await _context.Database.BeginTransactionAsync();
 
-            if (user.LockoutEndAt.HasValue && user.LockoutEndAt.Value > now)
-            {
-                return null;
-            }
+        var normalizedEmail = NormalizeEmail(dto.Email);
 
-            if (user.LockoutEndAt.HasValue)
-            {
-                user.FailedLoginAttempts = 0;
-                user.LockoutEndAt = null;
-            }
+        var user = await _context.Users
+            .FromSqlInterpolated($"""
+                SELECT * FROM "Users"
+                WHERE "NormalizedEmail" = {normalizedEmail}
+                FOR UPDATE
+                """)
+            .FirstOrDefaultAsync();
 
-            var result = _passwordHasher.VerifyHashedPassword(
-                user,
-                user.PasswordHash,
-                dto.Password);
+        if (user == null)
+        {
+            return null;
+        }
 
-            if (result == PasswordVerificationResult.Failed)
-            {
-                user.FailedLoginAttempts++;
+        // Read the clock after acquiring the lock, not before waiting for it.
+        var now = DateTime.UtcNow;
 
-                if (user.FailedLoginAttempts >= LoginProtection.MaxFailedAttempts)
-                {
-                    user.LockoutEndAt = now.AddMinutes(LoginProtection.LockoutMinutes);
-                }
+        if (user.LockoutEndAt.HasValue && user.LockoutEndAt.Value > now)
+        {
+            return null;
+        }
 
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
-                return null;
-            }
-
+        if (user.LockoutEndAt.HasValue)
+        {
             user.FailedLoginAttempts = 0;
             user.LockoutEndAt = null;
+        }
 
-            if (result == PasswordVerificationResult.SuccessRehashNeeded)
+        var result = _passwordHasher.VerifyHashedPassword(
+            user,
+            user.PasswordHash,
+            dto.Password);
+
+        if (result == PasswordVerificationResult.Failed)
+        {
+            user.FailedLoginAttempts++;
+
+            if (user.FailedLoginAttempts >= LoginProtection.MaxFailedAttempts)
             {
-                user.PasswordHash = _passwordHasher.HashPassword(user, dto.Password);
-
+                user.LockoutEndAt = now.AddMinutes(LoginProtection.LockoutMinutes);
             }
-
-
-
-            var refreshToken = CreateRefreshToken(user, dto.RememberMe);
-            _context.RefreshTokens.Add(refreshToken);
-
-            var response = CreateAuthResponse(user);
-            response.RefreshToken = refreshToken.Token;
-
-            response.RefreshTokenExpiresAt = refreshToken.ExpiresAt;
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
-
-            return response;
+            return null;
         }
 
-        private static string NormalizeEmail(string email)
+        user.FailedLoginAttempts = 0;
+        user.LockoutEndAt = null;
+
+        if (result == PasswordVerificationResult.SuccessRehashNeeded)
         {
-            return email.Trim().ToUpperInvariant();
+            user.PasswordHash = _passwordHasher.HashPassword(user, dto.Password);
+
         }
 
-        private AuthResponseDto CreateAuthResponse(User user)
-        {
-            if (!int.TryParse(
-                _configuration["JWT:ExpireMinutes"],
-                out var expiresMinutes)
-                 || expiresMinutes <= 0)
+        var refreshToken = CreateRefreshToken(user, dto.RememberMe);
+        _context.RefreshTokens.Add(refreshToken);
 
-            {
-                throw new InvalidOperationException(
-                    "Jwt:ExpireMinutes must be a positive integer.");
-            }
+        var response = CreateAuthResponse(user);
+        response.RefreshToken = refreshToken.Token;
 
-            var expiresAt = DateTime.UtcNow.AddMinutes(expiresMinutes);
+        response.RefreshTokenExpiresAt = refreshToken.ExpiresAt;
 
-            var token = GenerateJwtToken(user, expiresAt);
+        await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
-            return new AuthResponseDto
-            {
-                AccessToken = token,
-                ExpiresAt = expiresAt,
-                User = new UserDto
-                {
-                    Id = user.Id,
-                    FirstName = user.FirstName,
-                    LastName = user.LastName,
-                    Email = user.Email
-                }
-            };
-         }
-
-
-        private string GenerateJwtToken(
-            User user,
-            DateTime expiresAt)
-        //Claim = Token'ın içinde bulunan, sunucunun doğruladığı kullanıcı bilgisi.
-        //Claim'ler kullanıcının yazdığı bilgiler değildir.
-
-        //Sunucu doğruladıktan sonra sunucu tarafından token'ın içine yazılırlar.
-
-        //Bu yüzden claim'lere güvenebiliriz.
-
-        //Kullanıcı bilgilerini (Claims) hazırlıyoruz.
-
-        //Kimin ürettiğini (Issuer) belirtiyoruz.
-        //Kimin kullanacağını (Audience) belirtiyoruz.
-        //Ne zaman biteceğini (Expires) belirtiyoruz.
-        //Gizli anahtar (Secret Key) ile imzalıyoruz.
-        //En sonunda bunu istemcinin taşıyabileceği tek bir string haline getiriyoruz.
-        {
-            var claims = new List<Claim>
-            {
-                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-                new Claim(ClaimTypes.Email, user.Email)
-            };
-
-            var key = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]!));
-
-            var credentials = new SigningCredentials(
-                key,
-                SecurityAlgorithms.HmacSha256);
-
-            var token = new JwtSecurityToken(
-                issuer: _configuration["Jwt:Issuer"],
-                audience: _configuration["Jwt:Audience"],
-                claims: claims,
-                expires: expiresAt,
-                signingCredentials: credentials);
-
-            return new JwtSecurityTokenHandler()
-                .WriteToken(token);
-        }
-        private string GenerateRefreshToken()
-        {
-            var randomBytes = RandomNumberGenerator.GetBytes(64);
-
-            return Convert.ToBase64String(randomBytes);
-        }
-
-        public async Task<AuthResponseDto?> RefreshTokenAsync(RefreshTokenRequestDto dto)
-
-        {
-            var existingRefreshToken = await _context.RefreshTokens
-                .Include(rt => rt.User)
-                .FirstOrDefaultAsync(rt => rt.Token == dto.RefreshToken);
-
-            var now = DateTime.UtcNow;
-
-            if (existingRefreshToken == null ||
-                existingRefreshToken.ExpiresAt <= now)
-                return null;
-
-            if (existingRefreshToken.RevokedAt != null)
-            {
-                return null;
-            }
-
-
-            existingRefreshToken.RevokedAt = now;
-
-            var newRefreshTokenValue = GenerateRefreshToken();
-
-            var newRefreshToken = new RefreshToken
-            {
-                Token = newRefreshTokenValue,
-                UserId = existingRefreshToken.UserId,
-                CreatedAt = now,
-                ExpiresAt = existingRefreshToken.ExpiresAt
-            };
-
-            _context.RefreshTokens.Add(newRefreshToken);
-
-            await _context.SaveChangesAsync();
-
-            var response = CreateAuthResponse(existingRefreshToken.User);
-            response.RefreshTokenExpiresAt = newRefreshToken.ExpiresAt;
-
-            response.RefreshToken = newRefreshTokenValue;
-
-            return response;
-        }
-
-
-        private RefreshToken CreateRefreshToken(
-            User user,
-            bool rememberMe = false)
-        {
-            var now = DateTime.UtcNow;
-            var lifetimeDays = rememberMe ? 30 : 1;
-
-            return new RefreshToken
-            {
-                Token = GenerateRefreshToken(),
-                User = user,
-                CreatedAt = now,
-                ExpiresAt = now.AddDays(lifetimeDays)
-            };
-        }
-
-        public async Task<bool> RevokeTokenAsync(RevokeTokenRequestDto dto)
-        {
-            var refreshToken = await _context.RefreshTokens
-                .FirstOrDefaultAsync(rt => rt.Token == dto.RefreshToken);
-
-            if (refreshToken == null)
-                return false;
-
-            if (refreshToken.RevokedAt != null)
-                return false;
-
-            refreshToken.RevokedAt = DateTime.UtcNow;
-
-            await _context.SaveChangesAsync();
-
-            return true;
-        }
+        return response;
     }
-    
+
+    private static string NormalizeEmail(string email)
+    {
+        return email.Trim().ToUpperInvariant();
+    }
+
+    private AuthResponseDto CreateAuthResponse(User user)
+    {
+        if (!int.TryParse(
+            _configuration["JWT:ExpireMinutes"],
+            out var expiresMinutes)
+             || expiresMinutes <= 0)
+
+        {
+            throw new InvalidOperationException(
+                "Jwt:ExpireMinutes must be a positive integer.");
+        }
+
+        var expiresAt = DateTime.UtcNow.AddMinutes(expiresMinutes);
+
+        var token = GenerateJwtToken(user, expiresAt);
+
+        return new AuthResponseDto
+        {
+            AccessToken = token,
+            ExpiresAt = expiresAt,
+            User = new UserDto
+            {
+                Id = user.Id,
+                FirstName = user.FirstName,
+                LastName = user.LastName,
+                Email = user.Email
+            }
+        };
+    }
+
+    private string GenerateJwtToken(
+        User user,
+        DateTime expiresAt)
+    //Claim = Token'ın içinde bulunan, sunucunun doğruladığı kullanıcı bilgisi.
+    //Claim'ler kullanıcının yazdığı bilgiler değildir.
+
+    //Sunucu doğruladıktan sonra sunucu tarafından token'ın içine yazılırlar.
+
+    //Bu yüzden claim'lere güvenebiliriz.
+
+    //Kullanıcı bilgilerini (Claims) hazırlıyoruz.
+
+    //Kimin ürettiğini (Issuer) belirtiyoruz.
+    //Kimin kullanacağını (Audience) belirtiyoruz.
+    //Ne zaman biteceğini (Expires) belirtiyoruz.
+    //Gizli anahtar (Secret Key) ile imzalıyoruz.
+    //En sonunda bunu istemcinin taşıyabileceği tek bir string haline getiriyoruz.
+    {
+        var claims = new List<Claim>
+        {
+            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new Claim(ClaimTypes.Email, user.Email)
+        };
+
+        var key = new SymmetricSecurityKey(
+            Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]!));
+
+        var credentials = new SigningCredentials(
+            key,
+            SecurityAlgorithms.HmacSha256);
+
+        var token = new JwtSecurityToken(
+            issuer: _configuration["Jwt:Issuer"],
+            audience: _configuration["Jwt:Audience"],
+            claims: claims,
+            expires: expiresAt,
+            signingCredentials: credentials);
+
+        return new JwtSecurityTokenHandler()
+            .WriteToken(token);
+    }
+    private string GenerateRefreshToken()
+    {
+        var randomBytes = RandomNumberGenerator.GetBytes(64);
+
+        return Convert.ToBase64String(randomBytes);
+    }
+
+    public async Task<AuthResponseDto?> RefreshTokenAsync(RefreshTokenRequestDto dto)
+
+    {
+        var existingRefreshToken = await _context.RefreshTokens
+            .Include(rt => rt.User)
+            .FirstOrDefaultAsync(rt => rt.Token == dto.RefreshToken);
+
+        var now = DateTime.UtcNow;
+
+        if (existingRefreshToken == null ||
+            existingRefreshToken.ExpiresAt <= now)
+            return null;
+
+        if (existingRefreshToken.RevokedAt != null)
+        {
+            return null;
+        }
+
+        existingRefreshToken.RevokedAt = now;
+
+        var newRefreshTokenValue = GenerateRefreshToken();
+
+        var newRefreshToken = new RefreshToken
+        {
+            Token = newRefreshTokenValue,
+            UserId = existingRefreshToken.UserId,
+            CreatedAt = now,
+            ExpiresAt = existingRefreshToken.ExpiresAt
+        };
+
+        _context.RefreshTokens.Add(newRefreshToken);
+
+        await _context.SaveChangesAsync();
+
+        var response = CreateAuthResponse(existingRefreshToken.User);
+        response.RefreshTokenExpiresAt = newRefreshToken.ExpiresAt;
+
+        response.RefreshToken = newRefreshTokenValue;
+
+        return response;
+    }
+
+    private RefreshToken CreateRefreshToken(
+        User user,
+        bool rememberMe = false)
+    {
+        var now = DateTime.UtcNow;
+        var lifetimeDays = rememberMe ? 30 : 1;
+
+        return new RefreshToken
+        {
+            Token = GenerateRefreshToken(),
+            User = user,
+            CreatedAt = now,
+            ExpiresAt = now.AddDays(lifetimeDays)
+        };
+    }
+
+    public async Task<bool> RevokeTokenAsync(RevokeTokenRequestDto dto)
+    {
+        var refreshToken = await _context.RefreshTokens
+            .FirstOrDefaultAsync(rt => rt.Token == dto.RefreshToken);
+
+        if (refreshToken == null)
+            return false;
+
+        if (refreshToken.RevokedAt != null)
+            return false;
+
+        refreshToken.RevokedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+
+        return true;
+    }
 }

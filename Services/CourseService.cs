@@ -26,10 +26,21 @@ public sealed class CourseService(AppDbContext db)
     {
         if (!await db.Categories.AnyAsync(c => c.Id == dto.CategoryId && c.UserId == userId, ct))
             return null;
-        var study = new Study { Title = dto.Title.Trim(), Description = dto.Description?.Trim(),
-            TargetMinutes = dto.TargetMinutes, CategoryId = dto.CategoryId, UserId = userId };
+        var study = new Study
+        {
+            Title = dto.Title.Trim(),
+            Description = dto.Description?.Trim(),
+            TargetMinutes = dto.TargetMinutes,
+            CategoryId = dto.CategoryId,
+            UserId = userId
+        };
         db.Studies.Add(study);
-        await db.SaveChangesAsync(ct);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException ex) when (CategoryConstraint.IsReferenceViolation(ex))
+        {
+            db.Entry(study).State = EntityState.Detached;
+            return null;
+        }
         return new CourseDto(study.Id, study.Title, study.Description,
             study.TargetMinutes, study.CategoryId, 0);
     }

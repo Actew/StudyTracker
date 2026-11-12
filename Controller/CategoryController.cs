@@ -1,146 +1,58 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using StudyTracker.API.DTOs;
-using StudyTracker.API.Models;
 using StudyTracker.API.Services;
-using Npgsql;
-
 namespace StudyTracker.API.Controllers;
 
-[Authorize]
-[ApiController]
-[Route("api/[controller]")]
-public class CategoryController : ControllerBase
+[Authorize, ApiController, Route("api/[controller]")]
+[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+public class CategoryController(ICategoryService categories, ICurrentUserService currentUser) : ControllerBase
 {
-    private readonly ICurrentUserService _currentUserService;
-    private readonly AppDbContext _context;
-
-    public CategoryController(
-        ICurrentUserService currentUserService,
-        AppDbContext context)
-    {
-        _currentUserService = currentUserService;
-        _context = context;
-    }
-
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<CategoryDto>>> GetCategories()
+    [ProducesResponseType(typeof(List<CategoryDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<List<CategoryDto>>> GetCategories(CancellationToken ct) =>
+        Ok(await categories.GetAllAsync(currentUser.UserId, ct));
+
+    [HttpGet("{id:int}")]
+    [ProducesResponseType(typeof(CategoryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CategoryDto>> GetCategory([Range(1, int.MaxValue)] int id, CancellationToken ct)
     {
-        var userId = _currentUserService.UserId;
-
-        var categories = await _context.Categories
-            .Where(c => c.UserId == userId)
-            .Select(c => new CategoryDto(c.Id, c.CategoryName, c.CategoryDescription))
-            .ToListAsync();
-
-        return Ok(categories);
-    }
-
-    [HttpGet("{id}")]
-    public async Task<ActionResult<CategoryDto>> GetCategory(int id)
-    {
-        var userId = _currentUserService.UserId;
-
-        var category = await _context.Categories
-            .FirstOrDefaultAsync(c =>
-                c.Id == id &&
-                c.UserId == userId);
-
-        if (category == null)
-            return NotFound();
-
-        return Ok(new CategoryDto(category.Id, category.CategoryName, category.CategoryDescription));
+        var category = await categories.GetByIdAsync(id, currentUser.UserId, ct);
+        return category is null ? Problem(statusCode: 404, title: "Kategori bulunamadı.") : Ok(category);
     }
 
     [HttpPost]
-    public async Task<ActionResult<CategoryDto>> CreateCategory(
-        CreateCategoryDto dto)
+    [ProducesResponseType(typeof(CategoryDto), StatusCodes.Status201Created)]
+    public async Task<ActionResult<CategoryDto>> CreateCategory(CreateCategoryDto dto, CancellationToken ct)
     {
-        var userId = _currentUserService.UserId;
+        var category = await categories.CreateAsync(dto, currentUser.UserId, ct);
+        return CreatedAtAction(nameof(GetCategory), new { id = category.Id }, category);
+    }
 
-        var category = new Category
+    [HttpPut("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateCategory([Range(1, int.MaxValue)] int id, UpdateCategoryDto dto, CancellationToken ct)
+    {
+        var updated = await categories.UpdateAsync(id, dto, currentUser.UserId, ct);
+        return updated ? NoContent() : Problem(statusCode: 404, title: "Kategori bulunamadı.");
+    }
+
+    [HttpDelete("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteCategory([Range(1, int.MaxValue)] int id, CancellationToken ct)
+    {
+        return await categories.DeleteAsync(id, currentUser.UserId, ct) switch
         {
-            CategoryName = dto.CategoryName,
-            CategoryDescription = dto.CategoryDescription ?? string.Empty,
-            UserId = userId,
-            CreatedDate = DateTime.UtcNow,
-            UpdateTime = DateTime.UtcNow
+            CategoryDeleteResult.Deleted => NoContent(),
+            CategoryDeleteResult.NotFound => Problem(statusCode: 404, title: "Kategori bulunamadı."),
+            _ => Problem(statusCode: 409, title: "Kategori silinemedi.",
+                detail: "Çalışması bulunan kategori silinemez. Arşivlenmiş çalışmalar da buna dahildir.")
         };
-
-        _context.Categories.Add(category);
-        await _context.SaveChangesAsync();
-
-        return CreatedAtAction(
-            nameof(GetCategory),
-            new { id = category.Id },
-            new CategoryDto(category.Id, category.CategoryName, category.CategoryDescription));
-    }
-
-    [HttpPut("{id}")]
-    public async Task<IActionResult> UpdateCategory(
-        int id,
-        UpdateCategoryDto dto)
-    {
-        var userId = _currentUserService.UserId;
-
-        var category = await _context.Categories
-            .FirstOrDefaultAsync(c =>
-                c.Id == id &&
-                c.UserId == userId);
-
-        if (category == null)
-            return NotFound();
-
-        category.CategoryName = dto.CategoryName;
-        category.CategoryDescription = dto.CategoryDescription ?? string.Empty;
-        category.UpdateTime = DateTime.UtcNow;
-
-        await _context.SaveChangesAsync();
-
-        return NoContent();
-    }
-
-    [HttpDelete("{id}")]
-    public async Task<IActionResult> DeleteCategory(int id)
-    {
-        var userId = _currentUserService.UserId;
-
-        var category = await _context.Categories
-            .FirstOrDefaultAsync(c =>
-                c.Id == id &&
-                c.UserId == userId);
-
-        if (category == null)
-            return NotFound();
-
-        if (await _context.Studies.AnyAsync(s => s.CategoryId == id))
-        {
-            return Conflict(new
-            {
-                message = "Çalışması bulunan kategori silinemez. Arşivlenmiş çalışmalar da buna dahildir."
-            });
-        }
-
-        _context.Categories.Remove(category);
-        try
-        {
-            await _context.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex) when (
-            ex.InnerException is PostgresException
-            {
-                SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation,
-                ConstraintName: "FK_Studies_Categories_CategoryId"
-            })
-        {
-            // A study may have been added after the pre-check.
-            return Conflict(new
-            {
-                message = "Çalışması bulunan kategori silinemez."
-            });
-        }
-
-        return NoContent();
     }
 }

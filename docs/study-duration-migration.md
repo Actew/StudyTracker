@@ -15,8 +15,8 @@ an empty session history returns zero. Creating or editing study metadata cannot
 - Study creation, detail and lists return the same StudyDto contract.
 - Session creation/deletion immediately affects totals in both the legacy Study API
   and the public Course API. No second total or synchronization job is maintained.
-- Legacy `/api/Study` endpoints remain hidden in Swagger for the focused course demo;
-  these DTO changes still apply to clients using them directly.
+- Compatibility `/api/Study` endpoints are documented in Swagger alongside the public
+  Course API; both use the same session-based duration source.
 
 ## Safe migration
 

@@ -1,5 +1,7 @@
 using System.Text.Json.Serialization;
 
+namespace StudyTracker.API.DTOs;
+
 public class AuthResponseDto
 {
 

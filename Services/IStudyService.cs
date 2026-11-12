@@ -10,7 +10,7 @@ public interface IStudyService
 
     Task<StudyDto?> CreateStudyAsync(CreateStudyDto dto, int userId);
 
-    Task<bool> UpdateStudyAsync(int id, UpdateStudyDto dto, int userId);
+    Task<StudyUpdateResult> UpdateStudyAsync(int id, UpdateStudyDto dto, int userId);
 
     Task<bool> DeleteStudyAsync(int id, int userId);
 
@@ -30,6 +30,9 @@ public interface IStudyService
         DateTime startDate,
         DateTime endDate,
         int userId);
+
+    Task<DateRangeStatsDto> GetPeriodStatsAsync(int userId, ReportingPeriod period,
+        string timeZoneId, CancellationToken ct = default);
 
     Task<List<CategoryStatsDto>> GetCategoryStatsAsync(int userId);
 }

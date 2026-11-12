@@ -1,4 +1,4 @@
-﻿namespace StudyTracker.API.DTOs;
+namespace StudyTracker.API.DTOs;
 
 public class StudySessionDto
 {

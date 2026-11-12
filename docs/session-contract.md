@@ -63,7 +63,7 @@ Expected auth failures and Bearer challenges use `application/problem+json` with
 `type`, `title`, `status` and optional `detail`. Model validation can additionally include
 an `errors` dictionary keyed by field. Trace identifiers may differ between requests;
 frontend decisions must use status, not exact text comparison.
-This contract does not yet replace every unexpected-error response in the legacy middleware.
+Unexpected errors also follow the common ProblemDetails contract; internal exception details remain server-side.
 
 Successful auth JSON:
 

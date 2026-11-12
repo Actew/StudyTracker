@@ -1,25 +1,24 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
+using StudyTracker.API.Validation;
 
-namespace StudyTracker.API.Models
+namespace StudyTracker.API.Models;
+
+public class Category
 {
-    public class Category
-    {
-        public int Id { get; set; }
+    public int Id { get; set; }
 
+    [StringLength(CategoryLimits.Name)]
+    public string CategoryName { get; set; } = string.Empty;
 
-        [StringLength(50)]
-        public string CategoryName { get; set; } = string.Empty;
+    [StringLength(CategoryLimits.Description)]
+    public string CategoryDescription { get; set; } = string.Empty;
 
-        [StringLength(200)]
-        public string CategoryDescription { get; set; } = string.Empty;
+    public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
 
-        public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
+    public DateTime UpdateTime { get; set; } = DateTime.UtcNow;
 
-        public DateTime UpdateTime { get; set; } = DateTime.UtcNow;
+    public int UserId { get; set; }
 
-        public int UserId { get; set; }
+    public User User { get; set; } = null!;
 
-        public User User { get; set; } = null!;
-
-    }
 }

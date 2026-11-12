@@ -1,16 +1,17 @@
+using System.Globalization;
+using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using StudyTracker.API.Models;
-using StudyTracker.API.Services;
-using System.Text;
-using StudyTracker.API.Middleware;
 using Npgsql;
-using System.Globalization;
-using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.Mvc;
+using StudyTracker.API.DTOs;
+using StudyTracker.API.Middleware;
+using StudyTracker.API.Models;
+using StudyTracker.API.OpenApi;
 using StudyTracker.API.Security;
+using StudyTracker.API.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 var jwtKey = builder.Configuration["Jwt:Key"];
@@ -19,10 +20,12 @@ if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32
 
 // Controller yapılarını dependency injection sistemine ekler.
 builder.Services.AddControllersWithViews();
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiErrors.Customize);
 
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IStudyService, StudyService>();
 builder.Services.AddScoped<CourseService>();
+builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IStudySessionService, StudySessionService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
@@ -51,7 +54,7 @@ builder.Services.AddRateLimiter(options =>
         }
 
         context.HttpContext.Response.Headers.CacheControl = "no-store";
-        await Results.Problem(statusCode: 429, title: "Çok fazla giriş isteği.",
+        await ApiErrors.Problem(context.HttpContext, 429, title: "Çok fazla giriş isteği.",
             detail: "Lütfen belirtilen bekleme süresinden sonra tekrar deneyin.")
             .ExecuteAsync(context.HttpContext);
     };
@@ -82,10 +85,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 context.HandleResponse();
                 context.Response.Headers.WWWAuthenticate = "Bearer";
                 context.Response.Headers.CacheControl = "no-store";
-                return Results.Problem(statusCode: 401, title: "Oturum doğrulanamadı.",
+                return ApiErrors.Problem(context.HttpContext, 401, title: "Oturum doğrulanamadı.",
                     detail: "Access token eksik, geçersiz veya süresi dolmuş.").ExecuteAsync(context.HttpContext);
             },
-            OnForbidden = context => Results.Problem(statusCode: 403,
+            OnForbidden = context => ApiErrors.Problem(context.HttpContext, 403,
                 title: "Bu işlem için yetkiniz yok.").ExecuteAsync(context.HttpContext)
         };
     });
@@ -93,7 +96,7 @@ builder.Services.AddAuthorization();
 
 // Swagger/OpenAPI servislerini ekler.
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(options => 
+builder.Services.AddSwaggerGen(options =>
     {
         options.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
         {
@@ -104,20 +107,9 @@ builder.Services.AddSwaggerGen(options =>
             In = Microsoft.OpenApi.Models.ParameterLocation.Header,
             Description = "Yalnızca access token değerini girin; Bearer öneki otomatik eklenir."
         });
-        options.AddSecurityRequirement(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
-        {
-            {
-                new Microsoft.OpenApi.Models.OpenApiSecurityScheme
-                {
-                    Reference = new Microsoft.OpenApi.Models.OpenApiReference
-                    {
-                        Type =  Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
-                        Id = "Bearer"
-                    }
-                },
-                Array.Empty<string>()
-            }
-        });
+        options.OperationFilter<ApiResponseOperationFilter>();
+        options.OperationFilter<StatisticsOperationFilter>();
+        options.SchemaFilter<ProblemDetailsSchemaFilter>();
     });
 
 
@@ -188,6 +180,7 @@ builder.Services.AddAntiforgery(options =>
 var app = builder.Build();
 
 app.UseMiddleware<GlobalExceptionMiddleware>();
+app.UseStatusCodePages(context => ApiErrors.WriteStatusAsync(context.HttpContext));
 
 // Uygulama geliştirme ortamında çalışıyorsa Swagger arayüzünü etkinleştirir.
 if (app.Environment.IsDevelopment())
@@ -242,19 +235,21 @@ app.UseAuthorization();
 
 
 // Controller endpoint'lerini uygulamaya bağlar.
-app.MapGet("/health", async (AppDbContext db, CancellationToken ct) =>
+app.MapGet("/health", async (HttpContext context, AppDbContext db, ILoggerFactory loggers, CancellationToken ct) =>
 {
     try
     {
-        return await db.Database.CanConnectAsync(ct)
-            ? Results.Ok(new { status = "healthy" })
-            : Results.Problem(statusCode: 503, title: "Database unavailable");
+        if (await db.Database.CanConnectAsync(ct)) return Results.Ok(new HealthResponseDto("healthy"));
+        loggers.CreateLogger("Health").LogWarning("Database health check failed.");
+        return ApiErrors.Problem(context, 503, title: "Database unavailable");
     }
-    catch
+    catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+    catch (Exception exception)
     {
-        return Results.Problem(statusCode: 503, title: "Database unavailable");
+        loggers.CreateLogger("Health").LogError(exception, "Unexpected database health check failure.");
+        return ApiErrors.Problem(context, 503, title: "Database unavailable");
     }
-}).AllowAnonymous();
+}).AllowAnonymous().Produces<HealthResponseDto>(StatusCodes.Status200OK).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 app.MapControllers();
 
 app.Run();

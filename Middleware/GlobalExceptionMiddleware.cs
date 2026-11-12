@@ -1,78 +1,48 @@
-namespace StudyTracker.API.Middleware
+namespace StudyTracker.API.Middleware;
+
+public sealed class GlobalExceptionMiddleware(RequestDelegate next, ILogger<GlobalExceptionMiddleware> logger)
 {
-    public class GlobalExceptionMiddleware
+    public async Task InvokeAsync(HttpContext context)
     {
-
-        private readonly RequestDelegate _next;
-        private readonly ILogger<GlobalExceptionMiddleware> _logger;
-
-
-        public GlobalExceptionMiddleware(RequestDelegate next,
-            ILogger<GlobalExceptionMiddleware> logger)
+        try
         {
-            _next = next;
-            _logger = logger;
-
+            await next(context);
         }
-
-        public async Task InvokeAsync(HttpContext context)
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
-            try
-            {
-                await _next(context);
-            }
-            catch (Exception ex)
-            {
-
-                if (ex is ArgumentException
-                    || ex is KeyNotFoundException
-                    || ex is UnauthorizedAccessException)
-                {
-
-                    _logger.LogError(
-                        ex,
-                        "İstek işlenirken hata oluştu. Path: {Path}",
-                        context.Request.Path);
-                }
-
-                else
-                {
-                    _logger.LogError(
-                        ex,
-                       "İstek işlenirken beklenmeyen bir hata oluştu. Path: {Path}",
-                        context.Request.Path);
-                }
-
-                await HandleExceptionAsync(context, ex);
-            }
+            // The client is gone; do not try to send JSON or report a server error.
+            logger.LogInformation("Request cancelled. Path: {Path}, TraceId: {TraceId}",
+                context.Request.Path, ApiErrors.TraceId(context));
+            if (!context.Response.HasStarted) context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
         }
-
-        public static async Task HandleExceptionAsync(
-            HttpContext context,
-            Exception exception)
-
+        catch (Exception exception)
         {
-            context.Response.ContentType = "application/json";
-
-            context.Response.StatusCode = exception switch
+            if (context.Response.HasStarted)
             {
+                logger.LogError(exception, "Response already started. Path: {Path}, TraceId: {TraceId}",
+                    context.Request.Path, ApiErrors.TraceId(context));
+                throw;
+            }
+
+            var status = exception switch
+            {
+                BadHttpRequestException badRequest => badRequest.StatusCode,
                 UnauthorizedAccessException => StatusCodes.Status401Unauthorized,
                 KeyNotFoundException => StatusCodes.Status404NotFound,
-                ArgumentException => StatusCodes.Status400BadRequest,
+                ArgumentException when exception is not ArgumentNullException => StatusCodes.Status400BadRequest,
                 _ => StatusCodes.Status500InternalServerError
             };
+            if (status < 500)
+                logger.LogWarning("Request rejected. Status: {Status}, Type: {Type}, Path: {Path}, TraceId: {TraceId}",
+                    status, exception.GetType().Name, context.Request.Path, ApiErrors.TraceId(context));
+            else
+                logger.LogError(exception, "Unhandled request error. Path: {Path}, TraceId: {TraceId}",
+                    context.Request.Path, ApiErrors.TraceId(context));
 
-            var response = new
-            {
-                statusCode = context.Response.StatusCode,
-
-                message = context.Response.StatusCode == StatusCodes.Status500InternalServerError
-                    ? "Beklenmeyen bir hata oluştu."
-                    : exception.Message
-            };
-
-            await context.Response.WriteAsJsonAsync(response);
+            context.Response.Clear();
+            if (status == 401) context.Response.Headers.WWWAuthenticate = "Bearer";
+            await ApiErrors.Problem(context, status, title: ApiErrors.Title(status),
+                detail: status >= 500 ? "Lütfen daha sonra tekrar deneyin." : null).ExecuteAsync(context);
         }
-
     }
 }

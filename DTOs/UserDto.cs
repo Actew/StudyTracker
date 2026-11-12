@@ -1,4 +1,6 @@
-﻿public class UserDto
+namespace StudyTracker.API.DTOs;
+
+public class UserDto
 {
     public int Id { get; set; }
 

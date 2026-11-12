@@ -1,3 +1,12 @@
 <Solution>
   <Project Path="StudyTracker.API.csproj" />
+  <Folder Name="/tests/">
+    <Project Path="tests/ApiChecks/ApiChecks.csproj" />
+    <Project Path="tests/AuthChecks/AuthChecks.csproj" />
+    <Project Path="tests/ArchiveChecks/ArchiveChecks.csproj" />
+    <Project Path="tests/DurationChecks/DurationChecks.csproj" />
+    <Project Path="tests/CategoryChecks/CategoryChecks.csproj" />
+    <Project Path="tests/ErrorChecks/ErrorChecks.csproj" />
+    <Project Path="tests/StatisticsChecks/StatisticsChecks.csproj" />
+  </Folder>
 </Solution>

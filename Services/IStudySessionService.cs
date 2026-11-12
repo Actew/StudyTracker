@@ -1,4 +1,6 @@
-﻿using StudyTracker.API.DTOs;
+using StudyTracker.API.DTOs;
+
+namespace StudyTracker.API.Services;
 
 public interface IStudySessionService
 {

@@ -1,4 +1,4 @@
-﻿namespace StudyTracker.API.Models;
+namespace StudyTracker.API.Models;
 
 public class RefreshToken
 {

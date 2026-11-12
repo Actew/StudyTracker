@@ -7,10 +7,12 @@ namespace StudyTracker.API.Services;
 public class StudyService : IStudyService
 {
     private readonly AppDbContext _context;
+    private readonly TimeProvider _timeProvider;
 
-    public StudyService(AppDbContext context)
+    public StudyService(AppDbContext context, TimeProvider? timeProvider = null)
     {
         _context = context;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<StudyDto?> GetStudyByIdAsync(
@@ -177,18 +179,23 @@ public class StudyService : IStudyService
             Description = dto.Description,
             TargetMinutes = dto.TargetMinutes,
             IsCompleted = false,
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = _timeProvider.GetUtcNow().UtcDateTime,
             CategoryId = dto.CategoryId,
             UserId = userId
         };
 
         _context.Studies.Add(study);
-        await _context.SaveChangesAsync();
+        try { await _context.SaveChangesAsync(); }
+        catch (DbUpdateException ex) when (CategoryConstraint.IsReferenceViolation(ex))
+        {
+            _context.Entry(study).State = EntityState.Detached;
+            return null;
+        }
 
         return await GetStudyByIdAsync(study.Id, userId);
     }
 
-    public async Task<bool> UpdateStudyAsync(
+    public async Task<StudyUpdateResult> UpdateStudyAsync(
         int id,
         UpdateStudyDto dto,
         int userId)
@@ -201,7 +208,7 @@ public class StudyService : IStudyService
 
         if (study == null)
         {
-            return false;
+            return StudyUpdateResult.NotFound;
         }
 
         var categoryExists = await _context.Categories
@@ -211,7 +218,7 @@ public class StudyService : IStudyService
 
         if (!categoryExists)
         {
-            return false;
+            return StudyUpdateResult.InvalidCategory;
         }
 
         study.Title = dto.Title;
@@ -220,9 +227,18 @@ public class StudyService : IStudyService
         study.IsCompleted = dto.IsCompleted;
         study.CategoryId = dto.CategoryId;
 
-        await _context.SaveChangesAsync();
-
-        return true;
+        try { await _context.SaveChangesAsync(); }
+        catch (DbUpdateException ex) when (CategoryConstraint.IsReferenceViolation(ex))
+        {
+            _context.Entry(study).State = EntityState.Unchanged;
+            return StudyUpdateResult.InvalidCategory;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _context.Entry(study).State = EntityState.Detached;
+            return StudyUpdateResult.NotFound;
+        }
+        return StudyUpdateResult.Updated;
     }
 
     public async Task<bool> DeleteStudyAsync(
@@ -334,22 +350,25 @@ public class StudyService : IStudyService
         };
     }
 
-    public async Task<DateRangeStatsDto> GetDateRangeStatsAsync(
-        DateTime startDate,
-        DateTime endDate,
-        int userId)
+    // Compatibility helper: its input calendar dates are explicitly UTC, inclusive at both ends.
+    public Task<DateRangeStatsDto> GetDateRangeStatsAsync(DateTime startDate, DateTime endDate, int userId)
     {
-        var rangeStart = startDate.Date;
-        var rangeEnd = endDate.Date;
+        if (startDate.Kind != DateTimeKind.Utc || endDate.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Tarih aralığı UTC olmalıdır.");
+        if (startDate.Date > endDate.Date)
+            throw new ArgumentException("Başlangıç tarihi bitiş tarihinden sonra olamaz.");
+        return GetWindowStatsAsync(new ReportingWindow(startDate.Date, endDate.Date.AddDays(1), "UTC"), userId);
+    }
 
-        if (rangeStart > rangeEnd)
-        {
-            throw new ArgumentException(
-                "Başlangıç tarihi bitiş tarihinden sonra olamaz.");
-        }
+    public Task<DateRangeStatsDto> GetPeriodStatsAsync(int userId, ReportingPeriod period,
+        string timeZoneId, CancellationToken ct = default) =>
+        GetWindowStatsAsync(ReportingCalendar.Current(_timeProvider.GetUtcNow(), timeZoneId, period), userId, ct);
 
-        var rangeEndExclusive = rangeEnd.AddDays(1);
-
+    private async Task<DateRangeStatsDto> GetWindowStatsAsync(ReportingWindow window, int userId,
+        CancellationToken ct = default)
+    {
+        var rangeStart = window.StartUtc;
+        var rangeEndExclusive = window.EndUtcExclusive;
         var sessionTotals = await _context.StudySessions
             .AsNoTracking()
             .Where(session =>
@@ -367,7 +386,7 @@ public class StudyService : IStudyService
                     .Distinct()
                     .Count()
             })
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(ct);
 
         var totalTargetMinutes = await _context.Studies
             .AsNoTracking()
@@ -377,7 +396,7 @@ public class StudyService : IStudyService
                     session.UserId == userId &&
                     session.SessionDate >= rangeStart &&
                     session.SessionDate < rangeEndExclusive))
-            .SumAsync(study => (int?)study.TargetMinutes) ?? 0;
+            .SumAsync(study => (int?)study.TargetMinutes, ct) ?? 0;
 
         var totalFocusedMinutes =
             sessionTotals?.TotalFocusedMinutes ?? 0;
@@ -387,6 +406,10 @@ public class StudyService : IStudyService
             TotalSessions = sessionTotals?.TotalSessions ?? 0,
             TotalFocusedMinutes = totalFocusedMinutes,
             TotalStudies = sessionTotals?.TotalStudies ?? 0,
+            TotalTargetMinutes = totalTargetMinutes,
+            TimeZoneId = window.TimeZoneId,
+            PeriodStartUtc = window.StartUtc,
+            PeriodEndUtcExclusive = window.EndUtcExclusive,
             FocusRate = CalculateFocusRate(
                 totalFocusedMinutes,
                 totalTargetMinutes)

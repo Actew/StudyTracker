@@ -1,14 +1,14 @@
 using System.ComponentModel.DataAnnotations;
+using StudyTracker.API.Validation;
 
-namespace StudyTracker.API.DTOs
+namespace StudyTracker.API.DTOs;
+
+public class CreateCategoryDto
 {
-    public class CreateCategoryDto
-    {
-        [Required]
-        [StringLength(50)]
-        public string CategoryName { get; set; } = string.Empty;
+    [Required]
+    [StringLength(CategoryLimits.Name)]
+    public string CategoryName { get; set; } = string.Empty;
 
-        [StringLength(200)]
-        public string? CategoryDescription { get; set; }
-    }
+    [StringLength(CategoryLimits.Description)]
+    public string? CategoryDescription { get; set; }
 }

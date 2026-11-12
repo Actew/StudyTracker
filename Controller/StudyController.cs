@@ -1,45 +1,40 @@
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StudyTracker.API.DTOs;
 using StudyTracker.API.Services;
 
-namespace StudyTracker.API.Controller;
+namespace StudyTracker.API.Controllers;
 
 [Authorize]
 [ApiController]
-[ApiExplorerSettings(IgnoreApi = true)]
 [Route("api/[controller]")]
 public class StudyController : ControllerBase
 {
     private readonly IStudyService _studyService;
     private readonly ICurrentUserService _currentUserService;
-   
-    
+
     public StudyController(
-IStudyService studyService,
-ICurrentUserService currentUserService)
-{
-    _studyService = studyService;
-    _currentUserService = currentUserService;
-}
+        IStudyService studyService,
+        ICurrentUserService currentUserService)
+    {
+        _studyService = studyService;
+        _currentUserService = currentUserService;
+    }
 
+    [HttpGet]
+    public async Task<ActionResult<PagedResult<StudyDto>>> GetStudies(
+        [FromQuery] StudyQueryParams queryParams)
+    {
+        var userId = _currentUserService.UserId;
 
+        var studies = await _studyService.GetAllStudiesAsync(userId, queryParams);
 
-[Authorize]
-[HttpGet]
-public async Task<ActionResult<PagedResult<StudyDto>>> GetStudies(
-    [FromQuery]StudyQueryParams queryParams)
-{
-    var userId = _currentUserService.UserId;
+        return Ok(studies);
+    }
 
-    var studies = await _studyService.GetAllStudiesAsync(userId, queryParams);
-
-    return Ok(studies);
-}
-
-    [Authorize]
     [HttpGet("{id}")]
+    [ProducesResponseType(typeof(StudyDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<StudyDto>> GetStudy(int id)
     {
         var userId = _currentUserService.UserId;
@@ -47,14 +42,13 @@ public async Task<ActionResult<PagedResult<StudyDto>>> GetStudies(
         var study = await _studyService.GetStudyByIdAsync(id, userId);
 
         if (study == null)
-            return NotFound();
+            return Problem(statusCode: 404, title: "Çalışma bulunamadı.");
 
         return Ok(study);
     }
 
-
-    [Authorize]
     [HttpPost]
+    [ProducesResponseType(typeof(StudyDto), StatusCodes.Status201Created)]
     public async Task<ActionResult<StudyDto>> CreateStudy(CreateStudyDto dto)
     {
         var userId = _currentUserService.UserId;
@@ -62,7 +56,10 @@ public async Task<ActionResult<PagedResult<StudyDto>>> GetStudies(
         var study = await _studyService.CreateStudyAsync(dto, userId);
 
         if (study == null)
-            return BadRequest("Kategori bulunamadı.");
+        {
+            ModelState.AddModelError(nameof(dto.CategoryId), "Geçerli bir kategori seçin.");
+            return ValidationProblem(ModelState);
+        }
 
         return CreatedAtAction(
             nameof(GetStudy),
@@ -71,27 +68,28 @@ public async Task<ActionResult<PagedResult<StudyDto>>> GetStudies(
         );
     }
 
-
-
-    [Authorize]
     [HttpPut("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateStudy(int id, UpdateStudyDto dto)
     {
         var userId = _currentUserService.UserId;
 
         var result = await _studyService.UpdateStudyAsync(id, dto, userId);
 
-        if (!result)
-            return NotFound();
-
+        if (result == StudyUpdateResult.NotFound)
+            return Problem(statusCode: 404, title: "Çalışma bulunamadı.");
+        if (result == StudyUpdateResult.InvalidCategory)
+        {
+            ModelState.AddModelError(nameof(dto.CategoryId), "Geçerli bir kategori seçin.");
+            return ValidationProblem(ModelState);
+        }
         return NoContent();
     }
 
-
-
-
-    [Authorize]
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     // Archiving preserves the study's session history.
     public async Task<IActionResult> DeleteStudy(int id)
     {
@@ -100,24 +98,25 @@ public async Task<ActionResult<PagedResult<StudyDto>>> GetStudies(
         var result = await _studyService.DeleteStudyAsync(id, userId);
 
         if (!result)
-            return NotFound();
+            return Problem(statusCode: 404, title: "Çalışma bulunamadı.");
 
         return NoContent();
     }
 
     [HttpPost("{id:int}/restore")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RestoreStudy(int id)
     {
         var restored = await _studyService.RestoreStudyAsync(
             id, _currentUserService.UserId);
 
         if (!restored)
-            return NotFound();
+            return Problem(statusCode: 404, title: "Çalışma bulunamadı.");
 
         return NoContent();
     }
 
-    [Authorize]
     [HttpGet("category/{categoryId}")]
     public async Task<ActionResult<IEnumerable<StudyDto>>> GetStudiesByCategory(
     int categoryId)
@@ -130,7 +129,6 @@ public async Task<ActionResult<PagedResult<StudyDto>>> GetStudies(
         return Ok(studies);
     }
 
-    [Authorize]
     [HttpGet("completed")]
     public async Task<ActionResult<IEnumerable<StudyDto>>> GetStudiesByCompleted(
      bool isCompleted)
@@ -147,38 +145,30 @@ public async Task<ActionResult<PagedResult<StudyDto>>> GetStudies(
     public async Task<ActionResult<StudyStatsDto>> GetStats()
     {
         var userId = _currentUserService.UserId;
-        
+
         var stats = await _studyService.GetStatsAsync(userId);
 
         return Ok(stats);
     }
 
-    [Authorize]
     [HttpGet("stats/today")]
-    public async Task<ActionResult<StudyStatsDto>> GetTodayStats()
+    [ProducesResponseType(typeof(DateRangeStatsDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<DateRangeStatsDto>> GetTodayStats([FromQuery] StatisticsQueryParams query, CancellationToken ct)
     {
         var userId = _currentUserService.UserId;
 
-        var today = DateTime.UtcNow.Date;
-
-        var stats = await _studyService
-            .GetDateRangeStatsAsync(today, today, userId);
+        var stats = await _studyService.GetPeriodStatsAsync(userId, ReportingPeriod.Day, query.TimeZoneId, ct);
 
         return Ok(stats);
     }
 
-    [Authorize]
     [HttpGet("stats/week")]
-    public async Task<ActionResult<StudyStatsDto>> GetWeekStats()
+    [ProducesResponseType(typeof(DateRangeStatsDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<DateRangeStatsDto>> GetWeekStats([FromQuery] StatisticsQueryParams query, CancellationToken ct)
     {
         var userId = _currentUserService.UserId;
 
-        var today = DateTime.UtcNow.Date;
-        var daysSinceMonday = ((int)today.DayOfWeek + 6) % 7;
-        var startOfWeek = today.AddDays(-daysSinceMonday);
-
-        var stats = await _studyService
-            .GetDateRangeStatsAsync(startOfWeek, today, userId);
+        var stats = await _studyService.GetPeriodStatsAsync(userId, ReportingPeriod.Week, query.TimeZoneId, ct);
 
         return Ok(stats);
     }
@@ -193,6 +183,5 @@ public async Task<ActionResult<PagedResult<StudyDto>>> GetStudies(
 
         return Ok(stats);
     }
-
 
 }

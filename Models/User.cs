@@ -1,6 +1,6 @@
-﻿namespace StudyTracker.API.Models;
-
 using System.ComponentModel.DataAnnotations;
+
+namespace StudyTracker.API.Models;
 
 public class User
 {
@@ -27,7 +27,6 @@ public class User
     public string PasswordHash { get; set; } = string.Empty;
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-
 
     public ICollection<Study> Studies { get; set; } = new List<Study>();
     public ICollection<Category> Categories { get; set; } = new List<Category>();

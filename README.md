@@ -1,5 +1,7 @@
 # StudyTracker API
 
+[![Backend checks](https://github.com/Actew/StudyTracker.API/actions/workflows/backend.yml/badge.svg?branch=master)](https://github.com/Actew/StudyTracker.API/actions/workflows/backend.yml)
+
 A study tracking backend built with **C# / .NET 10, ASP.NET Core, EF Core and PostgreSQL**.
 Users create courses, record focused study sessions and see the total minutes studied per course.
 The current deliverable is a local backend; a frontend and hosted deployment are not included yet.
@@ -18,7 +20,7 @@ The current deliverable is a local backend; a frontend and hosted deployment are
 
 - .NET SDK 10; PostgreSQL 18 (local installation or Docker Compose).
 - A trusted localhost HTTPS development certificate: `dotnet dev-certs https --trust`.
-- Optional Node.js 22+ for the Swagger interceptor compatibility check.
+- Node.js 22+ for the full verification / Swagger interceptor compatibility check.
 
 ## Run locally
 
@@ -119,10 +121,16 @@ erDiagram
 foreign keys intact instead of creating duplicate course tables. The naming adapter itself requires no schema change.
 Focused minutes on both Course and Study APIs are calculated from sessions. The redundant Study column and input fields were removed through a guarded migration; see [the duration migration guide](docs/study-duration-migration.md).
 
-Controllers handle HTTP; CourseService / StudySessionService handle the data operations;
+Controllers handle HTTP; CourseService / StudySessionService / CategoryService handle the data operations;
 EF Core persists entities; response DTOs exclude password hashes and navigation graphs.
-Earlier `/api/Study` and `/api/StudySession` routes remain for compatibility but are hidden
-from the focused Swagger demo. Archive/statistics functionality remains in the legacy service.
+See [category management and validation](docs/category-management.md) for category ownership,
+field validation, deletion constraints and concurrent-write handling.
+Earlier `/api/Study` and `/api/StudySession` routes remain for compatibility and are visible
+in Swagger, including archive/statistics contracts. Daily/weekly statistics use DateRangeStatsDto.
+Pass `?timeZoneId=Europe/Istanbul` for local calendar boundaries (default UTC); weeks start Monday.
+See [the statistics rules](docs/statistics-rules.md) for the focus-rate target, archive policy,
+UTC interval metadata and midnight/DST behavior.
+See [the common error contract](docs/error-contract.md) for ProblemDetails, logging and OpenAPI rules.
 
 ## Security and frontend contract
 
@@ -141,6 +149,21 @@ This is a portfolio backend, not a claim of completed production security.
 
 ## Verification
 
+The complete local and GitHub check uses the same script:
+
+```powershell
+# Set STUDYTRACKER_TEST_CONNECTION as shown below, then:
+./scripts/verify.ps1
+```
+
+It checks formatting, builds every project with warnings as errors, verifies migration/model
+alignment and runs all seven integration suites. Every database suite creates and removes its
+own disposable database. See [verification and CI](docs/verification.md) for prerequisites,
+coverage and workflow behavior. The checks are executable programs, so use this script rather
+than relying on `dotnet test` discovery.
+
+Individual checks:
+
 ```powershell
 dotnet build
 # Use a local test role with permission to CREATE DATABASE; never commit this value.
@@ -148,6 +171,11 @@ $env:STUDYTRACKER_TEST_CONNECTION = 'Host=localhost;Port=55433;Database=postgres
 dotnet run --project tests/ApiChecks/ApiChecks.csproj
 node tests/ApiChecks/swagger-interceptor.mjs
 dotnet run --project tests/DurationChecks/DurationChecks.csproj
+dotnet run --project tests/CategoryChecks/CategoryChecks.csproj
+dotnet run --project tests/ErrorChecks/ErrorChecks.csproj
+dotnet run --project tests/StatisticsChecks/StatisticsChecks.csproj
+dotnet run --project tests/AuthChecks/AuthChecks.csproj
+dotnet run --project tests/ArchiveChecks/ArchiveChecks.csproj
 ```
 
 ApiChecks creates a unique `studytracker_api_test_*` database, applies every migration,

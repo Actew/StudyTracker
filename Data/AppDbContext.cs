@@ -1,12 +1,12 @@
-﻿namespace StudyTracker.API.Models;
 using Microsoft.EntityFrameworkCore;
-using StudyTracker.API.Models;
+
+namespace StudyTracker.API.Models;
 
 public class AppDbContext : DbContext
-    {
+{
     public AppDbContext(DbContextOptions<AppDbContext> options)
         : base(options)
-    {  }
+    { }
 
     public DbSet<Study> Studies { get; set; } = null!;
 
@@ -65,11 +65,9 @@ public class AppDbContext : DbContext
             .HasIndex(rt => rt.Token)
             .IsUnique();
 
-
         modelBuilder.Entity<User>()
             .HasIndex(u => u.NormalizedEmail)
             .IsUnique();
     }
 
 }
-

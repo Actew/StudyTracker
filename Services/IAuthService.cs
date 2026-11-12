@@ -1,16 +1,14 @@
-﻿using StudyTracker.API.DTOs;
-using Microsoft.Extensions.Configuration;
+using StudyTracker.API.DTOs;
 
-namespace StudyTracker.API.Services
+namespace StudyTracker.API.Services;
+
+public interface IAuthService
 {
-    public interface IAuthService
-    {
-        Task<AuthResponseDto?> RegisterAsync(RegisterDto dto);
+    Task<AuthResponseDto?> RegisterAsync(RegisterDto dto);
 
-        Task<AuthResponseDto?> LoginAsync(LoginDto dto);
+    Task<AuthResponseDto?> LoginAsync(LoginDto dto);
 
-        Task<AuthResponseDto?> RefreshTokenAsync(RefreshTokenRequestDto dto);
-        Task<bool> RevokeTokenAsync(RevokeTokenRequestDto dto);
+    Task<AuthResponseDto?> RefreshTokenAsync(RefreshTokenRequestDto dto);
+    Task<bool> RevokeTokenAsync(RevokeTokenRequestDto dto);
 
-    }
 }
