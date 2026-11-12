@@ -13,11 +13,15 @@ using Microsoft.AspNetCore.Mvc;
 using StudyTracker.API.Security;
 
 var builder = WebApplication.CreateBuilder(args);
+var jwtKey = builder.Configuration["Jwt:Key"];
+if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
+    throw new InvalidOperationException("Jwt:Key en az 32 UTF-8 bayt olmalı; User Secrets veya ortam değişkeniyle ayarlayın.");
 
 // Controller yapılarını dependency injection sistemine ekler.
 builder.Services.AddControllersWithViews();
 
 builder.Services.AddScoped<IStudyService, StudyService>();
+builder.Services.AddScoped<CourseService>();
 builder.Services.AddScoped<IStudySessionService, StudySessionService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
@@ -68,7 +72,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidAudience = builder.Configuration["Jwt:Audience"],
 
             IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
+                Encoding.UTF8.GetBytes(jwtKey))
         };
     });
 builder.Services.AddAuthorization();
@@ -84,7 +88,7 @@ builder.Services.AddSwaggerGen(options =>
             Scheme = "Bearer",
             BearerFormat = "JWT",
             In = Microsoft.OpenApi.Models.ParameterLocation.Header,
-            Description = " Token'ı şu formatta girin: Bearer {token}"
+            Description = "Yalnızca access token değerini girin; Bearer öneki otomatik eklenir."
         });
         options.AddSecurityRequirement(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
         {
@@ -173,47 +177,47 @@ if (app.Environment.IsDevelopment())
         options.UseRequestInterceptor("""
             (request) => {
                 return (async () => {
-                const url = new URL(request.url, window.location.origin);
-                const method = (request.method || "GET").toUpperCase();
+                    const url = new URL(request.url, window.location.origin);
+                    const method = (request.method || "GET").toUpperCase();
 
-                const isSameOrigin =
-                    url.origin === window.location.origin;
+                    const isSameOrigin =
+                        url.origin === window.location.origin;
 
-                const isAuthRequest =
-                    url.pathname.toLowerCase().startsWith("/api/auth/");
+                    const isAuthRequest =
+                        url.pathname.toLowerCase().startsWith("/api/auth/");
 
-                const needsCsrf =
-                    ["POST", "PUT", "PATCH", "DELETE"].includes(method);
+                    const needsCsrf =
+                        ["POST", "PUT", "PATCH", "DELETE"].includes(method);
 
-                if (!isSameOrigin || !isAuthRequest || !needsCsrf) {
+                    if (!isSameOrigin || !isAuthRequest || !needsCsrf) {
+                        return request;
+                    }
+
+                    const headers = new Headers(request.headers || {});
+                    const authorization = headers.get("Authorization");
+
+                    const csrfResponse = await fetch("/api/Auth/csrf", {
+                        credentials: "same-origin",
+                        cache: "no-store",
+                        headers: authorization
+                            ? { "Authorization": authorization }
+                            : {}
+                    });
+
+                    if (!csrfResponse.ok) {
+                        throw new Error("CSRF tokenı alınamadı.");
+                    }
+
+                    const data = await csrfResponse.json();
+
+                    if (!data.csrfToken) {
+                        throw new Error("CSRF cevabında token bulunamadı.");
+                    }
+
+                    request.headers = request.headers || {};
+                    request.headers["X-CSRF-TOKEN"] = data.csrfToken;
+
                     return request;
-                }
-
-                const headers = new Headers(request.headers || {});
-                const authorization = headers.get("Authorization");
-
-                const csrfResponse = await fetch("/api/Auth/csrf", {
-                    credentials: "same-origin",
-                    cache: "no-store",
-                    headers: authorization
-                        ? { "Authorization": authorization }
-                        : {}
-                });
-
-                if (!csrfResponse.ok) {
-                    throw new Error("CSRF tokenı alınamadı.");
-                }
-
-                const data = await csrfResponse.json();
-
-                if (!data.csrfToken) {
-                    throw new Error("CSRF cevabında token bulunamadı.");
-                }
-
-                request.headers = request.headers || {};
-                request.headers["X-CSRF-TOKEN"] = data.csrfToken;
-
-                return request;
                 })();
             }
             """);
@@ -236,6 +240,19 @@ app.UseAuthorization();
 
 
 // Controller endpoint'lerini uygulamaya bağlar.
+app.MapGet("/health", async (AppDbContext db, CancellationToken ct) =>
+{
+    try
+    {
+        return await db.Database.CanConnectAsync(ct)
+            ? Results.Ok(new { status = "healthy" })
+            : Results.Problem(statusCode: 503, title: "Database unavailable");
+    }
+    catch
+    {
+        return Results.Problem(statusCode: 503, title: "Database unavailable");
+    }
+}).AllowAnonymous();
 app.MapControllers();
 
 app.Run();

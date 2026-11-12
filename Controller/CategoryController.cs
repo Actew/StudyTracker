@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using StudyTracker.API.DTOs;
@@ -25,19 +25,20 @@ public class CategoryController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<Category>>> GetCategories()
+    public async Task<ActionResult<IEnumerable<CategoryDto>>> GetCategories()
     {
         var userId = _currentUserService.UserId;
 
         var categories = await _context.Categories
             .Where(c => c.UserId == userId)
+            .Select(c => new CategoryDto(c.Id, c.CategoryName, c.CategoryDescription))
             .ToListAsync();
 
         return Ok(categories);
     }
 
     [HttpGet("{id}")]
-    public async Task<ActionResult<Category>> GetCategory(int id)
+    public async Task<ActionResult<CategoryDto>> GetCategory(int id)
     {
         var userId = _currentUserService.UserId;
 
@@ -49,11 +50,11 @@ public class CategoryController : ControllerBase
         if (category == null)
             return NotFound();
 
-        return Ok(category);
+        return Ok(new CategoryDto(category.Id, category.CategoryName, category.CategoryDescription));
     }
 
     [HttpPost]
-    public async Task<ActionResult<Category>> CreateCategory(
+    public async Task<ActionResult<CategoryDto>> CreateCategory(
         CreateCategoryDto dto)
     {
         var userId = _currentUserService.UserId;
@@ -73,7 +74,7 @@ public class CategoryController : ControllerBase
         return CreatedAtAction(
             nameof(GetCategory),
             new { id = category.Id },
-            category);
+            new CategoryDto(category.Id, category.CategoryName, category.CategoryDescription));
     }
 
     [HttpPut("{id}")]
@@ -129,7 +130,7 @@ public class CategoryController : ControllerBase
         catch (DbUpdateException ex) when (
             ex.InnerException is PostgresException
             {
-                SqlState: PostgresErrorCodes.ForeignKeyViolation,
+                SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation,
                 ConstraintName: "FK_Studies_Categories_CategoryId"
             })
         {

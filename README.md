@@ -1,0 +1,166 @@
+# StudyTracker API
+
+A study tracking backend built with **C# / .NET 10, ASP.NET Core, EF Core and PostgreSQL**.
+Users create courses, record focused study sessions and see the total minutes studied per course.
+The current deliverable is a local backend; a frontend and hosted deployment are not included yet.
+
+## Features
+
+- Authenticated REST endpoints, OpenAPI / Swagger UI and a PostgreSQL health check.
+- One course has many study sessions, enforced by a relational foreign key.
+- User ownership checks on categories, courses and sessions.
+- DTO validation, bounded pagination and UTC session timestamps.
+- Password hashing, normalized unique emails and login rate limiting / temporary lockout.
+- Short-lived JWT access tokens; rotating HttpOnly, Secure refresh cookies and antiforgery validation.
+- Repeatable integration checks against a freshly migrated, disposable PostgreSQL database.
+
+## Requirements
+
+- .NET SDK 10; PostgreSQL 18 (local installation or Docker Compose).
+- A trusted localhost HTTPS development certificate: `dotnet dev-certs https --trust`.
+- Optional Node.js 22+ for the Swagger interceptor compatibility check.
+
+## Run locally
+
+Run the commands from the repository root. No credentials are committed.
+
+1. Start PostgreSQL. For a separate Docker database, copy `.env.example` to `.env`,
+   choose your own password and run `docker compose up -d db`.
+   The Docker database listens on **localhost:55433**, avoiding existing 5432/5433 databases.
+   A local PostgreSQL installation works too; adjust the connection settings below.
+2. Restore dependencies and configure secrets (PowerShell example):
+
+```powershell
+dotnet restore
+dotnet tool restore
+dotnet dev-certs https --trust
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=55433;Database=study_tracker_db;Username=studytracker"
+dotnet user-secrets set "Database:Password" "<the-password-you-put-in-.env>"
+$jwtKey = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+dotnet user-secrets set "Jwt:Key" "$jwtKey"
+```
+
+3. Apply the committed migrations and start the HTTPS profile:
+
+```powershell
+dotnet ef database update
+dotnet run --launch-profile https
+```
+
+Open **https://localhost:7058/swagger/index.html**.
+`GET https://localhost:7058/health` returns 200 when PostgreSQL is reachable; otherwise 503.
+The API does not apply database migrations automatically at startup.
+
+## Try the API in Swagger
+
+1. `POST /api/Auth/register`: enter firstName, lastName, email, password and matching confirmPassword.
+   The password must have at least 8 characters. Swagger fetches the CSRF token automatically.
+2. Copy `accessToken` from the response. Click **Authorize** and paste only the token,
+   **without** a `Bearer` prefix (Swagger adds it).
+3. Create a category using `POST /api/Category`:
+
+```json
+{"categoryName":"Backend","categoryDescription":"Backend development"}
+```
+
+4. Use the returned category id to create a course with `POST /courses`:
+
+```json
+{"title":"C# and REST APIs","description":"Backend practice","targetMinutes":120,"categoryId":1}
+```
+
+5. Use the returned course id with `POST /study-sessions`:
+
+```json
+{"courseId":1,"focusedMinutes":25}
+```
+
+6. `GET /courses` shows `totalFocusedMinutes: 25`; `GET /study-sessions` shows the course relationship.
+   IDs above are examples: always use the ids returned by your own requests.
+   Creation responses return **201** and a resolvable **Location** header.
+
+`POST /api/Auth/refresh` rotates the refresh cookie and returns a new access token.
+`POST /api/Auth/revoke` revokes the refresh token and deletes its cookie (204).
+Logout does not immediately invalidate an already issued JWT; it expires at `expiresAt`.
+Swagger's Authorize token is not automatically replaced after refresh.
+
+| Resource | Method | Purpose |
+| --- | --- | --- |
+| `/courses` | GET / POST | List / create courses |
+| `/courses/{id}` | GET | Course details and total minutes |
+| `/study-sessions` | GET / POST | List / create study sessions |
+| `/study-sessions/{id}` | GET | Study session details |
+| `/api/Category` | GET / POST | List / create course categories |
+| `/api/Auth/csrf` | GET | Obtain a CSRF request token |
+| `/api/Auth/register`, `/api/Auth/login` | POST | Register / sign in |
+| `/api/Auth/refresh`, `/api/Auth/revoke` | POST | Renew / end a session |
+| `/health` | GET | Database connectivity |
+
+Both list endpoints accept `?page=1&pageSize=20`; pageSize is 1–100.
+Titles are required (max 100 characters), descriptions max 500, target minutes and session
+minutes 1–1440. Category names max 50 and descriptions max 200.
+Invalid requests return 400; missing authentication 401; inaccessible resources 404;
+excessive login requests 429 with Retry-After.
+
+## Architecture and data model
+
+```mermaid
+erDiagram
+    User ||--o{ Category : owns
+    User ||--o{ Study : owns
+    Category ||--o{ Study : groups
+    Study ||--o{ StudySession : contains
+    User ||--o{ StudySession : records
+    User ||--o{ RefreshToken : owns
+```
+
+**Naming:** the public Course resource maps to the existing `Study` entity / `Studies` table.
+`StudySession.StudyId` is exposed as `courseId` in the new API. This keeps existing data and
+foreign keys intact instead of creating duplicate course tables. No new schema migration is needed.
+Focused minutes on the public course API are calculated from sessions, not accepted as a second total.
+
+Controllers handle HTTP; CourseService / StudySessionService handle the data operations;
+EF Core persists entities; response DTOs exclude password hashes and navigation graphs.
+Earlier `/api/Study` and `/api/StudySession` routes remain for compatibility but are hidden
+from the focused Swagger demo. Archive/statistics functionality remains in the legacy service.
+
+## Security and frontend contract
+
+Access tokens are sent as `Authorization: Bearer <token>`. Courses and sessions use bearer
+authentication. Auth POST endpoints additionally require a valid `X-CSRF-TOKEN` header and
+its paired cookie. Fetch `/api/Auth/csrf` first, then send the returned `csrfToken` in that header.
+Refresh tokens never appear in JSON responses. Cookies require HTTPS.
+
+A future frontend should keep access tokens in memory and send cookies using `credentials`.
+Cross-origin frontend HTTPS, explicit credentialed CORS and deployment origins still need
+configuration; this repository currently provides the same-origin Swagger workflow.
+Refresh-token hashing at rest and concurrent refresh-reuse detection remain follow-up hardening.
+This is a portfolio backend, not a claim of completed production security.
+
+## Verification
+
+```powershell
+dotnet build
+# Use a local test role with permission to CREATE DATABASE; never commit this value.
+$env:STUDYTRACKER_TEST_CONNECTION = 'Host=localhost;Port=55433;Database=postgres;Username=studytracker;Password=<your-local-password>'
+dotnet run --project tests/ApiChecks/ApiChecks.csproj
+node tests/ApiChecks/swagger-interceptor.mjs
+```
+
+ApiChecks creates a unique `studytracker_api_test_*` database, applies every migration,
+launches its own HTTPS API process and removes only that test database afterward.
+It never writes to the application database. A trusted development certificate is required.
+Checks cover the course/session flow, Location headers, validation, pagination, ownership,
+CSRF rejection, refresh cookie rotation and logout. Existing auth and archive suites have
+their own isolated-database instructions under `tests/`.
+
+## Troubleshooting
+
+- **Connection refused / 5433:** start the intended PostgreSQL instance and check host/port.
+  Opening pgAdmin alone does not start PostgreSQL.
+- **Password authentication failed:** use the database role password; configure `Database:Password`.
+- **Auth POST returns 400:** inspect CSRF header and cookies. Hard-refresh Swagger after configuration changes.
+- **File locked on build:** stop the running API / Visual Studio debugger before rebuilding.
+- **JWT startup error:** configure `Jwt:Key` with at least 32 UTF-8 bytes.
+
+Do not commit `.env`, local connection passwords, JWT signing keys, cookies or database dumps.

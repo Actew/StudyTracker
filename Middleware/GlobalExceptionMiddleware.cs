@@ -1,4 +1,4 @@
-﻿namespace StudyTracker.API.Middleware
+namespace StudyTracker.API.Middleware
 {
     public class GlobalExceptionMiddleware
     {
@@ -52,7 +52,7 @@
             Exception exception)
 
         {
-            context.Response.ContentType = "appilication/json";
+            context.Response.ContentType = "application/json";
 
             context.Response.StatusCode = exception switch
             {

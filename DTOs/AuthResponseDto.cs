@@ -5,7 +5,7 @@ public class AuthResponseDto
 
     public DateTime ExpiresAt { get; set; }
 
-    public UserDto User { get; set; }
+    public required UserDto User { get; set; }
 
     public string AccessToken { get; set; } = null!;
 

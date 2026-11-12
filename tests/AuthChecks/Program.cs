@@ -143,7 +143,7 @@ var start = new ProcessStartInfo("dotnet")
 };
 start.ArgumentList.Add(assembly);
 start.ArgumentList.Add("--urls");
-start.ArgumentList.Add($"http://127.0.0.1:{port}");
+start.ArgumentList.Add($"https://localhost:{port}");
 start.ArgumentList.Add("--environment");
 start.ArgumentList.Add("Development");
 start.Environment["ConnectionStrings__DefaultConnection"] = connection;
@@ -157,7 +157,7 @@ var output = api.StandardOutput.ReadToEndAsync();
 var errors = api.StandardError.ReadToEndAsync();
 try
 {
-    using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(10) };
+    using var client = new HttpClient { BaseAddress = new Uri($"https://localhost:{port}"), Timeout = TimeSpan.FromSeconds(10) };
     var ready = false;
     for (var i = 0; i < 80; i++)
     {
@@ -172,6 +172,8 @@ try
         await Task.Delay(250);
     }
     Check(ready, "Real API starts with isolated configuration");
+    var csrf = await client.GetFromJsonAsync<System.Text.Json.Nodes.JsonNode>("/api/auth/csrf");
+    client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf!["csrfToken"]!.GetValue<string>());
     using var success = await client.PostAsJsonAsync("/api/auth/login", new { email = "INDEPENDENT@EXAMPLE.TEST", password = testPassword, rememberMe = false });
     Check(success.StatusCode == HttpStatusCode.OK, "HTTP login ignores email case");
     using var duplicate = await client.PostAsJsonAsync("/api/auth/register", new

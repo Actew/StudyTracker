@@ -1,4 +1,4 @@
-﻿
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StudyTracker.API.DTOs;
@@ -9,6 +9,7 @@ namespace StudyTracker.API.Controller;
 
 [Authorize]
 [ApiController]
+[ApiExplorerSettings(IgnoreApi = true)]
 [Route("api/[controller]")]
 public class StudyController : ControllerBase
 {

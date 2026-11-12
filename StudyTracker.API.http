@@ -1,0 +1,36 @@
+@baseUrl = https://localhost:7058
+@accessToken = paste-access-token-here
+@categoryId = 1
+@courseId = 1
+
+### PostgreSQL connectivity
+GET {{baseUrl}}/health
+
+### Create a category after registering/signing in via Swagger
+POST {{baseUrl}}/api/Category
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{"categoryName":"Backend","categoryDescription":"Backend development"}
+
+### Create a course (use the returned category ID)
+POST {{baseUrl}}/courses
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{"title":"C# and REST APIs","targetMinutes":120,"categoryId":{{categoryId}}}
+
+### List courses
+GET {{baseUrl}}/courses?page=1&pageSize=20
+Authorization: Bearer {{accessToken}}
+
+### Record study time (use the returned course ID)
+POST {{baseUrl}}/study-sessions
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{"courseId":{{courseId}},"focusedMinutes":25}
+
+### List sessions
+GET {{baseUrl}}/study-sessions
+Authorization: Bearer {{accessToken}}

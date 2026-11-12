@@ -4,7 +4,6 @@ using StudyTracker.API.Services;
 using Microsoft.AspNetCore.RateLimiting;
 using StudyTracker.API.Security;
 using Microsoft.AspNetCore.Antiforgery;
-using Microsoft.AspNetCore.HttpLogging;
 
 namespace StudyTracker.API.Controller
 {

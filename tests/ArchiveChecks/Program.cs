@@ -68,7 +68,7 @@ try
     await db.Database.ExecuteSqlRawAsync("DELETE FROM \"Categories\" WHERE \"Id\" = 1");
     throw new Exception("FAIL: Category foreign key must restrict deletion");
 }
-catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation)
 {
     Console.WriteLine("PASS: Database foreign key protects archive from cascade deletion");
 }

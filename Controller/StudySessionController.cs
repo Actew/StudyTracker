@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StudyTracker.API.DTOs;
 using StudyTracker.API.Services;
@@ -6,7 +6,8 @@ using StudyTracker.API.Services;
 namespace StudyTracker.API.Controller
 {
     [Authorize]
-    [Route("api/[controller]")]
+    [ApiExplorerSettings(IgnoreApi = true)]
+[Route("api/[controller]")]
     [ApiController]
     public class StudySessionController : ControllerBase
     {
