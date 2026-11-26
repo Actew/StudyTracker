@@ -115,9 +115,9 @@ public sealed class CategoryEndpointTests(ApiFactory api) : IClassFixture<ApiFac
     {
         using var client = await api.CreateUserClientAsync();
         var id = await client.CreateCategoryAsync();
-        var courseId = await client.CreateCourseAsync(id);
+        var studyId = await client.CreateStudyAsync(id);
         if (archived)
-            await client.Http.DeleteAsync($"/api/Study/{courseId}").AssertStatusAsync(HttpStatusCode.NoContent);
+            await client.Http.DeleteAsync($"/api/Study/{studyId}").AssertStatusAsync(HttpStatusCode.NoContent);
 
         await client.Http.DeleteAsync($"/api/Category/{id}").AssertStatusAsync(HttpStatusCode.Conflict);
     }

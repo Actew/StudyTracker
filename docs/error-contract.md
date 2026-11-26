@@ -10,7 +10,7 @@ Successful JSON and empty 204 responses are not wrapped.
   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
   "title": "Kaynak bulunamadı.",
   "status": 404,
-  "instance": "/courses/123",
+  "instance": "/api/Study/123",
   "traceId": "<request-correlation-id>"
 }
 ```
@@ -20,8 +20,8 @@ without query parameters. `traceId` correlates the response with server exceptio
 Responses are marked `Cache-Control: no-store`. Never make frontend decisions by comparing
 translated titles or entire JSON bodies: use status and the field names in `errors`.
 
-Input validation adds an `errors` dictionary (for example CategoryName, CategoryId, StudyId
-or CourseId). Malformed JSON identifies its path, often `$`. CSRF failures can use a plain
+Input validation adds an `errors` dictionary (for example CategoryName, CategoryId
+or StudyId). Malformed JSON identifies its path, often `$`. CSRF failures can use a plain
 ProblemDetails 400 without an errors dictionary; 400 therefore does not always mean a field
 failed validation. Unknown/extra fields on strict Study input DTOs are also rejected with 400.
 
@@ -64,8 +64,7 @@ headers are documented consistently. Bearer security is declared per protected o
 login/register/CSRF and health remain anonymous in the specification. This does not remove
 their CSRF protection or add a need to Authorize before login.
 
-Study and StudySession compatibility endpoints are visible again so their full contracts,
-including statistics, can be inspected. Both daily and weekly statistics return and document
+Both daily and weekly statistics return and document
 DateRangeStatsDto: totalSessions, totalFocusedMinutes, totalStudies, focusRate,
 totalTargetMinutes, timeZoneId, periodStartUtc, periodEndUtcExclusive.
 Daily/weekly boundaries use the optional IANA timeZoneId query parameter (UTC by default).

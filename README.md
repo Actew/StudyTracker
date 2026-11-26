@@ -3,14 +3,14 @@
 [![Backend checks](https://github.com/Actew/StudyTracker.API/actions/workflows/backend.yml/badge.svg?branch=master)](https://github.com/Actew/StudyTracker.API/actions/workflows/backend.yml)
 
 A study tracking backend built with **C# / .NET 10, ASP.NET Core, EF Core and PostgreSQL**.
-Users create courses, record focused study sessions and see the total minutes studied per course.
+Users create studies, record focused study sessions and see the total minutes spent on each study.
 The current deliverable is a local backend; a frontend and hosted deployment are not included yet.
 
 ## Features
 
 - Authenticated REST endpoints, OpenAPI / Swagger UI and a PostgreSQL health check.
-- One course has many study sessions, enforced by a relational foreign key.
-- User ownership checks on categories, courses and sessions.
+- One study has many study sessions, enforced by a relational foreign key.
+- User ownership checks on categories, studies and sessions.
 - DTO validation, bounded pagination and UTC session timestamps.
 - Password hashing, normalized unique emails and login rate limiting / temporary lockout.
 - Short-lived JWT access tokens; rotating HttpOnly, Secure refresh cookies and antiforgery validation.
@@ -71,19 +71,19 @@ The API does not apply database migrations automatically at startup.
 {"categoryName":"Backend","categoryDescription":"Backend development"}
 ```
 
-4. Use the returned category id to create a course with `POST /courses`:
+4. Use the returned category id to create a study with `POST /api/Study`:
 
 ```json
 {"title":"C# and REST APIs","description":"Backend practice","targetMinutes":120,"categoryId":1}
 ```
 
-5. Use the returned course id with `POST /study-sessions`:
+5. Use the returned study id with `POST /api/StudySession`:
 
 ```json
-{"courseId":1,"focusedMinutes":25}
+{"studyId":1,"focusedMinutes":25}
 ```
 
-6. `GET /courses` shows `totalFocusedMinutes: 25`; `GET /study-sessions` shows the course relationship.
+6. `GET /api/Study` shows `totalFocusedMinutes: 25`; `GET /api/StudySession` shows the study relationship.
    IDs above are examples: always use the ids returned by your own requests.
    Creation responses return **201** and a resolvable **Location** header.
 
@@ -94,23 +94,21 @@ Swagger's Authorize token is not automatically replaced after refresh.
 
 | Resource | Method | Purpose |
 | --- | --- | --- |
-| `/courses` | GET / POST | List / create courses |
-| `/courses/{id}` | GET / PUT / DELETE | Details, update or archive a course |
-| `/courses/{id}/restore` | POST | Restore an archived course |
-| `/study-sessions` | GET / POST | List / create study sessions |
-| `/study-sessions/{id}` | GET / DELETE | Read or delete a study session |
-| `/api/Category` | GET / POST | List / create course categories |
+| `/api/Study` | GET / POST | List (filter, search, sort) / create studies |
+| `/api/Study/{id}` | GET / PUT / DELETE | Details, update or archive a study |
+| `/api/Study/{id}/restore` | POST | Restore an archived study |
+| `/api/Study/stats`, `/stats/today`, `/stats/week`, `/stats/categories` | GET | Reports |
+| `/api/StudySession` | GET / POST | List / create study sessions |
+| `/api/StudySession/{id}` | GET / DELETE | Read or delete a study session |
+| `/api/Category` | GET / POST | List / create categories |
 | `/api/Auth/csrf` | GET | Obtain a CSRF request token |
 | `/api/Auth/register`, `/api/Auth/login` | POST | Register / sign in |
 | `/api/Auth/refresh`, `/api/Auth/revoke` | POST | Renew / end a session |
 | `/health` | GET | Database connectivity |
 
-Both list endpoints accept `?page=1&pageSize=20`; pageSize is 1–100 and page is 1–1,000,000.
-Course responses also expose `isCompleted`. PUT /courses/{id} accepts title,
-description, targetMinutes, categoryId and isCompleted; DELETE archives the course
-and preserves its sessions. Existing compatibility routes and response shapes remain.
-The legacy /api/StudySession list preserves complete history when no paging parameters
-are supplied; pass page/pageSize to opt in. New clients should use the bounded /study-sessions list.
+`/api/Study` accepts `?pageNumber=1&pageSize=10` (page size capped at 50) and `/api/StudySession`
+accepts `?page=1&pageSize=20` (page size 1–100); the page number is at most 1,000,000.
+DELETE archives a study and preserves its sessions.
 Titles are required (max 100 characters), descriptions max 500, target minutes and session
 minutes 1–1440. Category names max 50 and descriptions max 200.
 Invalid requests return 400; missing authentication 401; inaccessible resources 404;
@@ -128,18 +126,13 @@ erDiagram
     User ||--o{ RefreshToken : owns
 ```
 
-**Naming:** the public Course resource maps to the existing `Study` entity / `Studies` table.
-`StudySession.StudyId` is exposed as `courseId` in the new API. This keeps existing data and
-foreign keys intact instead of creating duplicate course tables. The naming adapter itself requires no schema change.
-Focused minutes on both Course and Study APIs are calculated from sessions. The redundant Study column and input fields were removed through a guarded migration; see [the duration migration guide](docs/study-duration-migration.md).
+Focused minutes are calculated from sessions. The redundant Study column and input fields were removed through a guarded migration; see [the duration migration guide](docs/study-duration-migration.md).
 
-Controllers handle HTTP; CourseService / StudySessionService / CategoryService handle the data operations;
+Controllers handle HTTP; StudyService / StudySessionService / CategoryService handle the data operations;
 EF Core persists entities; response DTOs exclude password hashes and navigation graphs.
 See [category management and validation](docs/category-management.md) for category ownership,
 field validation, deletion constraints and concurrent-write handling.
-See [API compatibility](docs/api-compatibility.md) for the shared services and stable legacy contracts.
-Earlier `/api/Study` and `/api/StudySession` routes remain for compatibility and are visible
-in Swagger, including archive/statistics contracts. Daily/weekly statistics use DateRangeStatsDto.
+Daily/weekly statistics use DateRangeStatsDto.
 Pass `?timeZoneId=Europe/Istanbul` for local calendar boundaries (default UTC); weeks start Monday.
 See [the statistics rules](docs/statistics-rules.md) for the focus-rate target, archive policy,
 UTC interval metadata and midnight/DST behavior.
@@ -147,7 +140,7 @@ See [the common error contract](docs/error-contract.md) for ProblemDetails, logg
 
 ## Security and frontend contract
 
-Access tokens are sent as `Authorization: Bearer <token>`. Courses and sessions use bearer
+Access tokens are sent as `Authorization: Bearer <token>`. Studies and sessions use bearer
 authentication. Auth POST endpoints additionally require a valid `X-CSRF-TOKEN` header and
 its paired cookie. Fetch `/api/Auth/csrf` first, then send the returned `csrfToken` in that header.
 Refresh tokens never appear in JSON responses. Cookies require HTTPS.

@@ -79,7 +79,7 @@ public sealed class ArchiveTests(DatabaseFixture fixture) : IClassFixture<Databa
         var update = new UpdateStudyDto { Title = "Changed", TargetMinutes = 60, CategoryId = _categoryId };
         Assert.Equal(StudyUpdateResult.NotFound, await _studies.UpdateStudyAsync(_studyId, update, _userId));
         Assert.Null(await sessions.CreateSessionAsync(new() { StudyId = _studyId, FocusedMinutes = 10 }, _userId));
-        Assert.Single(await sessions.GetAllSessionsAsync(_userId));
+        Assert.Single(await sessions.GetPageAsync(_userId, 1, 20));
     }
 
     [Fact]

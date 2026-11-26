@@ -43,21 +43,6 @@ public sealed class CategoryConcurrencyTests(DatabaseFixture fixture) : IClassFi
     }
 
     [Fact]
-    public async Task CreateCourse_WhenCategoryIsDeleted_ReturnsNull()
-    {
-        var categoryId = await CreateCategoryAsync();
-        var delete = DeleteBeforeSave(categoryId);
-        await using var db = _database.CreateContext(delete);
-
-        var course = await new CourseService(db, new StudyService(db)).CreateAsync(
-            new CreateCourseDto { Title = "Course", CategoryId = categoryId }, _userId, default);
-
-        Assert.Null(course);
-        Assert.True(delete.Fired);
-        Assert.Empty(db.ChangeTracker.Entries<Study>());
-    }
-
-    [Fact]
     public async Task CreateStudy_WhenCategoryIsDeleted_ReturnsNull()
     {
         var categoryId = await CreateCategoryAsync();

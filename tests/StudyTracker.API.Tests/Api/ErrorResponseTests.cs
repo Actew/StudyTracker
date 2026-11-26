@@ -7,8 +7,6 @@ namespace StudyTracker.API.Tests.Api;
 public sealed class ErrorResponseTests(ApiFactory api) : IClassFixture<ApiFactory>
 {
     [Theory]
-    [InlineData("/courses/2147483647")]
-    [InlineData("/study-sessions/2147483647")]
     [InlineData("/api/Study/2147483647")]
     [InlineData("/api/StudySession/2147483647")]
     [InlineData("/does-not-exist")]
@@ -19,12 +17,23 @@ public sealed class ErrorResponseTests(ApiFactory api) : IClassFixture<ApiFactor
         await client.Http.GetAsync(path).AssertStatusAsync(HttpStatusCode.NotFound);
     }
 
+    [Theory]
+    [InlineData("/api/Study?pageNumber=2147483647&pageSize=50")]
+    [InlineData("/api/StudySession?page=0")]
+    [InlineData("/api/StudySession?page=2147483647&pageSize=100")]
+    public async Task InvalidPage_Returns400(string path)
+    {
+        using var client = await api.CreateUserClientAsync();
+
+        await client.Http.GetAsync(path).AssertStatusAsync(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task UnsupportedMethod_Returns405()
     {
         using var client = await api.CreateUserClientAsync();
 
-        await client.Http.PutAsync("/courses", null).AssertStatusAsync(HttpStatusCode.MethodNotAllowed);
+        await client.Http.PutAsync("/api/Study", null).AssertStatusAsync(HttpStatusCode.MethodNotAllowed);
     }
 
     [Fact]
@@ -33,7 +42,7 @@ public sealed class ErrorResponseTests(ApiFactory api) : IClassFixture<ApiFactor
         using var client = await api.CreateUserClientAsync();
         using var content = new StringContent("body", Encoding.UTF8, "text/plain");
 
-        await client.Http.PostAsync("/courses", content).AssertStatusAsync(HttpStatusCode.UnsupportedMediaType);
+        await client.Http.PostAsync("/api/Study", content).AssertStatusAsync(HttpStatusCode.UnsupportedMediaType);
     }
 
     [Fact]
@@ -42,7 +51,7 @@ public sealed class ErrorResponseTests(ApiFactory api) : IClassFixture<ApiFactor
         using var client = await api.CreateUserClientAsync();
         using var content = new StringContent("{", Encoding.UTF8, "application/json");
 
-        using var response = await client.Http.PostAsync("/courses", content);
+        using var response = await client.Http.PostAsync("/api/Study", content);
 
         await response.AssertStatusAsync(HttpStatusCode.BadRequest);
         Assert.NotEmpty((await response.ReadJsonAsync())["errors"]!.AsObject());
