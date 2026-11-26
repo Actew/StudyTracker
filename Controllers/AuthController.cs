@@ -138,7 +138,7 @@ public class AuthController : ControllerBase
     }
 
     private const string RefreshTokenCookieName =
-        "__Host-studytarcker-refresh";
+        "__Host-studytracker-refresh";
 
     private void SetRefreshTokenCookie(
         string refreshToken,
