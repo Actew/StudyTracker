@@ -210,7 +210,7 @@ public sealed class AuthEndpointTests(ApiFactory api) : IClassFixture<ApiFactory
     {
         using var client = api.CreateApiClient();
         client.Cookies.Add(client.Http.BaseAddress!,
-            new Cookie("__Host-studytarcker-refresh", "invalid-token", "/") { Secure = true });
+            new Cookie("__Host-studytracker-refresh", "invalid-token", "/") { Secure = true });
 
         await client.PostAuthAsync("refresh").AssertStatusAsync(HttpStatusCode.Unauthorized);
 
