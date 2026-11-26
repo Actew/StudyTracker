@@ -19,8 +19,8 @@ The current deliverable is a local backend; a frontend and hosted deployment are
 ## Requirements
 
 - .NET SDK 10; PostgreSQL 18 (local installation or Docker Compose).
-- A trusted localhost HTTPS development certificate: `dotnet dev-certs https --trust`.
-- Node.js 22+ for the full verification / Swagger interceptor compatibility check.
+- A trusted localhost HTTPS development certificate for running the API: `dotnet dev-certs https --trust`.
+- Node.js 22+ for the Swagger interceptor check in `scripts/verify.ps1`.
 
 ## Run locally
 
@@ -147,43 +147,27 @@ cookie lifetime, refresh/logout behavior and request examples.
 Refresh-token hashing at rest and concurrent refresh-reuse detection remain follow-up hardening.
 This is a portfolio backend, not a claim of completed production security.
 
-## Verification
+## Tests
 
-The complete local and GitHub check uses the same script:
+Tests use xUnit and live in `tests/StudyTracker.API.Tests`. API tests run the app in memory
+with `WebApplicationFactory`; database tests need a PostgreSQL server where the test role can
+create databases. Tests create their own `studytracker_test_*` databases and drop them
+afterward, so the application database is never touched.
 
 ```powershell
-# Set STUDYTRACKER_TEST_CONNECTION as shown below, then:
+# Use a local test role with permission to CREATE DATABASE; never commit this value.
+$env:STUDYTRACKER_TEST_CONNECTION = 'Host=localhost;Port=55433;Database=postgres;Username=studytracker;Password=<your-local-password>'
+dotnet test --solution StudyTracker.API.slnx
+```
+
+The full local and GitHub check uses one script. It checks formatting, builds with warnings
+as errors, verifies migration/model alignment, runs the Swagger interceptor check and the tests:
+
+```powershell
 ./scripts/verify.ps1
 ```
 
-It checks formatting, builds every project with warnings as errors, verifies migration/model
-alignment and runs all seven integration suites. Every database suite creates and removes its
-own disposable database. See [verification and CI](docs/verification.md) for prerequisites,
-coverage and workflow behavior. The checks are executable programs, so use this script rather
-than relying on `dotnet test` discovery.
-
-Individual checks:
-
-```powershell
-dotnet build
-# Use a local test role with permission to CREATE DATABASE; never commit this value.
-$env:STUDYTRACKER_TEST_CONNECTION = 'Host=localhost;Port=55433;Database=postgres;Username=studytracker;Password=<your-local-password>'
-dotnet run --project tests/ApiChecks/ApiChecks.csproj
-node tests/ApiChecks/swagger-interceptor.mjs
-dotnet run --project tests/DurationChecks/DurationChecks.csproj
-dotnet run --project tests/CategoryChecks/CategoryChecks.csproj
-dotnet run --project tests/ErrorChecks/ErrorChecks.csproj
-dotnet run --project tests/StatisticsChecks/StatisticsChecks.csproj
-dotnet run --project tests/AuthChecks/AuthChecks.csproj
-dotnet run --project tests/ArchiveChecks/ArchiveChecks.csproj
-```
-
-ApiChecks creates a unique `studytracker_api_test_*` database, applies every migration,
-launches its own HTTPS API process and removes only that test database afterward.
-It never writes to the application database. A trusted development certificate is required.
-Checks cover the course/session flow, Location headers, validation, pagination, ownership,
-CSRF rejection, refresh cookie rotation and logout. Existing auth and archive suites have
-their own isolated-database instructions under `tests/`.
+See [verification and CI](docs/verification.md) for details.
 
 ## Troubleshooting
 

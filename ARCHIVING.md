@@ -27,4 +27,4 @@ genel, günlük, haftalık ve kategori istatistiklerine dahil olmaya devam eder.
 Aktif veya arşivlenmiş çalışması olan kategoriyi silmek 409 döner. Veritabanındaki
 foreign key kısıtı da kategori üzerinden geçmişin yanlışlıkla silinmesini engeller.
 
-Entegrasyon kontrolleri: `tests/ArchiveChecks/README.md`.
+Testler: `tests/StudyTracker.API.Tests/Services/ArchiveTests.cs` ve `Api/StudyEndpointTests.cs`.

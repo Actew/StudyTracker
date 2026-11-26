@@ -7,7 +7,6 @@ veritabanı oluşturma izni olmalıdır. Bağlantı bilgisini ortam değişkeniy
 şifreyi kaynak koda yazmayın. Yerel API/debugger çalışıyorsa derlemeden önce durdurun.
 
 ```powershell
-dotnet dev-certs https --trust
 $env:STUDYTRACKER_TEST_CONNECTION = 'Host=localhost;Port=5433;Database=postgres;Username=<test-role>;Password=<local-password>'
 ./scripts/verify.ps1
 ```
@@ -18,30 +17,31 @@ seçeneği de vardır. Aynı script hem Windows'ta yerel olarak hem GitHub'ın L
 
 Sırasıyla yerel EF aracını ve bağımlılıkları yükler, girintileri/namespace stilini/
 kullanılmayan using ifadelerini kontrol eder, uyarıları hata sayarak derler,
-migration–model uyumunu kontrol eder, HTTPS sertifikasının güvenilirliğini doğrular,
-Swagger JavaScript kontrolünü ve yedi test paketini çalıştırır.
+migration–model uyumunu kontrol eder, Swagger JavaScript kontrolünü ve
+`dotnet test` ile xUnit testlerini çalıştırır.
+
+Yalnızca testleri çalıştırmak için:
+
+```powershell
+dotnet test --solution StudyTracker.API.slnx
+dotnet test --project tests/StudyTracker.API.Tests --filter-class "*AuthEndpointTests"
+```
 
 ## Testlerin kapsamı
 
-| Paket | Kontrol edilen davranış |
+Testler `tests/StudyTracker.API.Tests` projesindedir.
+
+| Klasör | Kontrol edilen davranış |
 | --- | --- |
-| ApiChecks | Gerçek HTTPS API ve PostgreSQL üzerinde kayıt → giriş → yenileme → çıkış; kategori → çalışma → oturum → arşiv → geri yükleme; kullanıcı ayrımı; birlikte filtreleme/sıralama/sayfalama; DTO, hata ve Swagger sözleşmeleri; CSRF/cookie/CORS |
-| AuthChecks | Parola doğrulama, e-posta normalizasyonu, benzersizlik yarışı, paralel başarısız girişler, geçici kilit, RememberMe, refresh süresi ve HTTP giriş sınırı |
-| ArchiveChecks | Migration sonrası veri korunması, arşivlenmiş çalışma kısıtları, geri yükleme ve geçmiş istatistikler |
-| DurationChecks | Eski süre verisinde güvenli migration, başarısız geçişte verinin korunması, geri alma/yeniden uygulama |
-| CategoryChecks | Eşzamanlı kategori silme/çalışma yazma ve ilişkisel kısıt yarışları |
-| StatisticsChecks | UTC, kullanıcı takvimi, gece yarısı/hafta/yıl sınırları, yaz saati, boş veri, hedef oranı ve arşiv geçmişi |
-| ErrorChecks | Gerçek HTTP üzerinden ProblemDetails, durum kodları, log seviyeleri, iptal ve başlamış cevap davranışları; veritabanı gerektirmez |
+| `Api` | `WebApplicationFactory` ile bellekte çalışan API: kayıt → giriş → yenileme → çıkış, CSRF/cookie/CORS, giriş hız sınırı; kategori, kurs, oturum ve eski Study uçları; arşiv → geri yükleme; kullanıcı ayrımı; birlikte filtreleme/sıralama/sayfalama; istatistik ve saat dilimi; ProblemDetails ve Swagger sözleşmeleri |
+| `Services` | Parola doğrulama, e-posta normalizasyonu, benzersizlik yarışı, paralel başarısız girişler, geçici kilit, RememberMe, refresh süresi; arşiv kısıtları ve geçmiş istatistikler; eşzamanlı kategori silme/yazma yarışları; UTC, kullanıcı takvimi, gece yarısı/hafta/yıl sınırları, yaz saati, boş veri ve hedef oranı |
+| `Data` | Migration–model uyumu, arşiv ve e-posta migration'larında verinin korunması, eski süre verisinde güvenli migration, geri alma/yeniden uygulama |
+| `Errors` | ProblemDetails, durum kodları, log seviyeleri, iptal ve başlamış cevap davranışları; veritabanı gerektirmez |
 
-Veritabanı kullanan her paket `studytracker_*_test_<GUID>` adlı **kendi veritabanını**
-oluşturur ve `finally` içinde yalnızca onu siler. API süreçleri de `finally` içinde
-durdurulur. Mevcut uygulama veritabanına migration veya test verisi uygulanmaz.
-AuthChecks ve ArchiveChecks için artık önceden veritabanı oluşturmak gerekmez;
-bütün paketler aynı `STUDYTRACKER_TEST_CONNECTION` ayarını kullanır.
-
-Bu paketler hata durumunda sıfırdan farklı çıkış kodu veren çalıştırılabilir
-entegrasyon kontrolleridir. Standart test keşfi kullanan bir test çatısına henüz
-taşınmamıştır; `dotnet test` yerine yukarıdaki script kullanılmalıdır.
+Veritabanı kullanan testler `studytracker_test_<GUID>` adlı **kendi veritabanlarını**
+oluşturur ve test bitince yalnızca onu siler. API testlerindeki test sunucusu da bu
+veritabanına bağlanır; bağlandığı veritabanı farklıysa test başlamadan durur.
+Mevcut uygulama veritabanına migration veya test verisi uygulanmaz.
 
 Birleşik sorgu testleri büyük/küçük harf ve çevre boşlukları olan aramayı, kategori,
 tamamlanma ve arşiv filtrelerini; artan/azalan sıralamayı; aynı başlıktaki kayıtlar
@@ -64,10 +64,9 @@ kimlik doğrulama testleri erişim korumasının sürdüğünü doğrular.
 ## GitHub Actions
 
 `.github/workflows/backend.yml` her push, pull request ve elle başlatmada çalışır.
-Linux üzerinde .NET 10 ve geçici PostgreSQL 18 servisi kullanır. HTTPS sertifikası
-yalnızca geçici çalıştırıcıda oluşturulup güvenilir yapılır; testlerde TLS
-doğrulaması kapatılmaz. Veritabanı parolası yalnızca o geçici servis içindir;
-geliştirici/üretim sırrı veya GitHub repository secret gerektirmez.
+Linux üzerinde .NET 10 ve geçici PostgreSQL 18 servisi kullanır. Veritabanı
+parolası yalnızca o geçici servis içindir; geliştirici/üretim sırrı veya GitHub
+repository secret gerektirmez.
 
 Workflow depoya yalnızca okuma izni alır. Kullanılan Actions sürümleri commit
 kimliğiyle sabitlenmiştir. Gönderim ve PR kontrolleri aynı doğrulama scriptini
@@ -78,4 +77,4 @@ Bu kontrolün birleştirme için zorunlu olması ayrıca branch protection/rules
 ayarı gerektirir; workflow dosyası tek başına bu kuralı oluşturmaz.
 
 Başvuru: [GitHub .NET derleme/test rehberi](https://docs.github.com/en/actions/tutorials/build-and-test-code/net),
-[.NET HTTPS sertifika aracı](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-dev-certs).
+[ASP.NET Core entegrasyon testleri](https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests).

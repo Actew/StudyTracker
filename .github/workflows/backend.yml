@@ -49,12 +49,6 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
-      - name: Trust temporary HTTPS development certificate
-        shell: bash
-        run: |
-          export SSL_CERT_DIR="$HOME/.aspnet/dev-certs/trust:/usr/lib/ssl/certs"
-          echo "SSL_CERT_DIR=$SSL_CERT_DIR" >> "$GITHUB_ENV"
-          dotnet dev-certs https --trust
       - name: Verify backend
         shell: pwsh
         run: ./scripts/verify.ps1 -Configuration Release

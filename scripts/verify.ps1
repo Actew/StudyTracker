@@ -30,14 +30,9 @@ try {
     Invoke-Checked -Executable dotnet -Arguments @('format', 'style', 'StudyTracker.API.slnx', '--no-restore', '--verify-no-changes', '--diagnostics', 'IDE0005', 'IDE0065', 'IDE0161', '--severity', 'info', '--exclude', 'Migrations')
     Invoke-Checked -Executable dotnet -Arguments @('build', 'StudyTracker.API.slnx', '--configuration', $Configuration, '--no-restore', '--warnaserror')
     Invoke-Checked -Executable dotnet -Arguments @('ef', 'migrations', 'has-pending-model-changes', '--configuration', $Configuration, '--no-build', '--project', 'StudyTracker.API.csproj')
-    # HTTPS is exercised with normal certificate validation; do not bypass validation in tests.
-    Invoke-Checked -Executable dotnet -Arguments @('dev-certs', 'https', '--check', '--trust')
-    Invoke-Checked -Executable node -Arguments @('tests/ApiChecks/swagger-interceptor.mjs')
-    foreach ($suite in @('ErrorChecks', 'AuthChecks', 'ArchiveChecks', 'DurationChecks', 'CategoryChecks', 'StatisticsChecks', 'ApiChecks')) {
-        Write-Host "Running $suite..."
-        Invoke-Checked -Executable dotnet -Arguments @("tests/$suite/bin/$Configuration/net10.0/$suite.dll")
-    }
-    Write-Host 'PASS: formatting, build, migration/model alignment and all seven test suites.'
+    Invoke-Checked -Executable node -Arguments @('tests/swagger-interceptor.mjs')
+    Invoke-Checked -Executable dotnet -Arguments @('test', '--solution', 'StudyTracker.API.slnx', '--configuration', $Configuration, '--no-build')
+    Write-Host 'PASS: formatting, build, migration/model alignment and tests.'
 }
 finally {
     $env:Jwt__Key = $previousJwtKey

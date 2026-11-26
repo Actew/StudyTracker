@@ -115,9 +115,9 @@ server revocation succeeded if a network or 5xx failure prevented it; permit a r
 
 ## Verification and limits
 
-`tests/ApiChecks` covers trusted/untrusted CORS preflights, exposed error headers,
-cookie flags, JWT expiry, ProblemDetails responses, rotation and logout. The auth suite
-also verifies account lockout and 429 / Retry-After. `swagger-interceptor.mjs` exercises
+`AuthEndpointTests` covers trusted/untrusted CORS preflights, exposed error headers,
+cookie flags, JWT expiry, ProblemDetails responses, rotation, logout, account lockout
+and 429 / Retry-After. `tests/swagger-interceptor.mjs` exercises
 Swagger's JSON loader and rejects stale/broken interceptor patterns.
 These are backend HTTP checks, not a completed cross-origin frontend browser E2E suite.
 Concurrent refresh-reuse protection and refresh-token hashing at rest remain separate hardening work.

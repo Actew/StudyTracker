@@ -91,12 +91,12 @@ ayrı başlangıç/bitiş modeli gerekir.
 
 ## Doğrulama
 
-`tests/StatisticsChecks` ayrı, geçici PostgreSQL veritabanında çalışır ve sonunda
-yalnızca kendi veritabanını siler. `STUDYTRACKER_TEST_CONNECTION` için README'deki
-test sunucusu ayarını kullanın:
+`StatisticsTests` ayrı, geçici PostgreSQL veritabanında çalışır ve sonunda yalnızca
+kendi veritabanını siler; `ReportingCalendarTests` veritabanı gerektirmez.
+`STUDYTRACKER_TEST_CONNECTION` için README'deki test sunucusu ayarını kullanın:
 
 ```powershell
-dotnet run --project tests/StatisticsChecks/StatisticsChecks.csproj
+dotnet test --project tests/StudyTracker.API.Tests --filter-class "*StatisticsTests" --filter-class "*ReportingCalendarTests"
 ```
 
 Sabit saatle gece yarısının iki yanı, tam sınır anı, Pazartesi geçişi, yıl geçişi,
