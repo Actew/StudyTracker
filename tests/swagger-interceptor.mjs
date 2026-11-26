@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-const source = readFileSync(new URL('../../Program.cs', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../Program.cs', import.meta.url), 'utf8');
 const interceptor = source.match(/UseRequestInterceptor\("([^"\n]+)"\)/)[1];
 // Execute the same JSON-in-a-JavaScript-string step as the rendered Swagger loader.
 const json = JSON.stringify({ RequestInterceptorFunction: interceptor });
 const decoded = new Function(`return JSON.parse('${json}');`)();
 assert.equal(decoded.RequestInterceptorFunction, interceptor);
-const helper = readFileSync(new URL('../../Security/SwaggerCsrf.cs', import.meta.url), 'utf8');
+const helper = readFileSync(new URL('../Security/SwaggerCsrf.cs', import.meta.url), 'utf8');
 const script = helper.match(/Script = """([\s\S]*?)""";/)[1];
 const start = interceptor.indexOf('{');
 const declaration = interceptor.slice(0,start);

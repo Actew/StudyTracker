@@ -54,8 +54,8 @@ failed validation. Unknown/extra fields on strict Study input DTOs are also reje
 - Normal validation/controller 4xx results are expected outcomes, not synthetic server exceptions.
 - Health check connectivity failure logs Warning; unexpected health-check failure logs Error.
 
-There are no publicly exposed exception/debug endpoints. ErrorChecks hosts the production
-middleware in its own ephemeral local server to exercise 500/log/cancellation behavior.
+There are no publicly exposed exception/debug endpoints. `ErrorMiddlewareTests` hosts the production
+middleware in its own in-memory test server to exercise 500/log/cancellation behavior.
 
 ## OpenAPI / Swagger
 
@@ -74,13 +74,13 @@ See [the statistics rules](statistics-rules.md) for Monday weeks, DST, targets a
 ## Verification
 
 ```powershell
-dotnet run --project tests/ErrorChecks/ErrorChecks.csproj
-# ApiChecks additionally requires the isolated PostgreSQL test connection described in README.
-dotnet run --project tests/ApiChecks/ApiChecks.csproj
+dotnet test --project tests/StudyTracker.API.Tests --filter-class "*ErrorMiddlewareTests"
+# API tests additionally require the isolated PostgreSQL test connection described in README.
+dotnet test --project tests/StudyTracker.API.Tests --filter-class "*ErrorResponseTests" --filter-class "*SwaggerTests"
 ```
 
-ErrorChecks does not need a database. It tests HTTP statuses, media type, hidden exception
+`ErrorMiddlewareTests` does not need a database. It tests HTTP statuses, media type, hidden exception
 details, log severity, trace/path fields, unsupported method/type, success/204 preservation,
 existing ProblemDetails, client cancellation and already-started responses.
-ApiChecks compares actual responses with the shared contract and inspects OpenAPI success,
+`ErrorResponseTests` compares actual responses with the shared contract and `SwaggerTests` inspects OpenAPI success,
 error, security, header and statistics schemas.

@@ -55,19 +55,18 @@ No schema changes or migration are required: DTO/service changes preserve the ex
 
 ## Tests
 
-ApiChecks verifies category length boundaries, field errors, trimming, null descriptions,
-CRUD / Location, ownership, active/archived deletion protection and Study error distinctions.
-ArchiveChecks also verifies history and database restriction behavior.
+`CategoryEndpointTests` verifies category length boundaries, field errors, trimming, null
+descriptions, CRUD / Location and active/archived deletion protection; `OwnershipTests` and
+`StudyEndpointTests` cover ownership and Study error distinctions. `ArchiveTests` also verifies
+history and database restriction behavior.
 
 With a configured local `STUDYTRACKER_TEST_CONNECTION`, run:
 
 ```powershell
-dotnet run --project tests/ApiChecks/ApiChecks.csproj
-dotnet run --project tests/CategoryChecks/CategoryChecks.csproj
+dotnet test --project tests/StudyTracker.API.Tests --filter-class "*Category*"
 ```
 
-CategoryChecks creates its own `studytracker_category_test_*` database and removes it afterward.
-It uses independent connections and SaveChanges interceptors to insert/delete rows exactly
+`CategoryConcurrencyTests` uses independent connections and SaveChanges interceptors to insert/delete rows exactly
 between the pre-check and write, so race handling is tested without timing-dependent sleeps.
 It covers concurrent study creation, category deletion during Course/Study creation and update,
 and category disappearance during update/delete.

@@ -55,14 +55,13 @@ copy totals back into the old field. Re-upgrading does not insert or duplicate s
 
 ## Verification
 
-With the same local `STUDYTRACKER_TEST_CONNECTION` configuration as ApiChecks:
+With the local `STUDYTRACKER_TEST_CONNECTION` configuration described in README:
 
 ```powershell
-dotnet run --project tests/DurationChecks/DurationChecks.csproj
-dotnet run --project tests/ApiChecks/ApiChecks.csproj
+dotnet test --project tests/StudyTracker.API.Tests --filter-class "*MigrationTests" --filter-class "*StudyEndpointTests"
 ```
 
-DurationChecks creates and removes its own unique `studytracker_duration_test_*` database.
+`MigrationTests` creates and removes its own `studytracker_test_*` database for each test.
 It verifies refusal for positive/negative legacy totals, transaction rollback, preservation
-of sessions, empty totals, downgrade and reapplication. ApiChecks verifies the HTTP DTOs,
+of sessions, empty totals, downgrade and reapplication. `StudyEndpointTests` verifies the HTTP DTOs,
 rejection of obsolete input, create/update responses and totals after session deletion.

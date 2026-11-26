@@ -40,4 +40,4 @@ Yeni davranışı kullanmak için API'yi yeniden başlatın. Aynı hesaba 5 yanl
 sonra doğru şifre 401 dönmeli; beş dakika sonra yeniden denenebilir. Aynı IP'nin
 10 isteklik penceresi dolduğunda önce 429 görülebileceğini unutmayın.
 
-Otomatik test çalıştırma: `tests/AuthChecks/README.md`.
+Testler: `tests/StudyTracker.API.Tests/Services/AuthServiceTests.cs` ve `Api/AuthEndpointTests.cs`.
