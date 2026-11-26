@@ -14,6 +14,7 @@ The current deliverable is a local backend; a frontend and hosted deployment are
 - DTO validation, bounded pagination and UTC session timestamps.
 - Password hashing, normalized unique emails and login rate limiting / temporary lockout.
 - Short-lived JWT access tokens; rotating HttpOnly, Secure refresh cookies and antiforgery validation.
+- SHA-256 refresh-token hashes at rest and row-locked, single-use token rotation.
 - Repeatable integration checks against a freshly migrated, disposable PostgreSQL database.
 
 ## Requirements
@@ -25,6 +26,11 @@ The current deliverable is a local backend; a frontend and hosted deployment are
 ## Run locally
 
 Run the commands from the repository root. No credentials are committed.
+
+For the existing Windows PostgreSQL installation on **5433**, use
+[the Windows setup guide](DATABASE_SETUP.md).
+The following Docker setup is an alternative for a fresh development environment;
+keep one connection profile selected in User Secrets.
 
 1. Start PostgreSQL. For a separate Docker database, copy `.env.example` to `.env`,
    choose your own password and run `docker compose up -d db`.
@@ -89,16 +95,22 @@ Swagger's Authorize token is not automatically replaced after refresh.
 | Resource | Method | Purpose |
 | --- | --- | --- |
 | `/courses` | GET / POST | List / create courses |
-| `/courses/{id}` | GET | Course details and total minutes |
+| `/courses/{id}` | GET / PUT / DELETE | Details, update or archive a course |
+| `/courses/{id}/restore` | POST | Restore an archived course |
 | `/study-sessions` | GET / POST | List / create study sessions |
-| `/study-sessions/{id}` | GET | Study session details |
+| `/study-sessions/{id}` | GET / DELETE | Read or delete a study session |
 | `/api/Category` | GET / POST | List / create course categories |
 | `/api/Auth/csrf` | GET | Obtain a CSRF request token |
 | `/api/Auth/register`, `/api/Auth/login` | POST | Register / sign in |
 | `/api/Auth/refresh`, `/api/Auth/revoke` | POST | Renew / end a session |
 | `/health` | GET | Database connectivity |
 
-Both list endpoints accept `?page=1&pageSize=20`; pageSize is 1–100.
+Both list endpoints accept `?page=1&pageSize=20`; pageSize is 1–100 and page is 1–1,000,000.
+Course responses also expose `isCompleted`. PUT /courses/{id} accepts title,
+description, targetMinutes, categoryId and isCompleted; DELETE archives the course
+and preserves its sessions. Existing compatibility routes and response shapes remain.
+The legacy /api/StudySession list preserves complete history when no paging parameters
+are supplied; pass page/pageSize to opt in. New clients should use the bounded /study-sessions list.
 Titles are required (max 100 characters), descriptions max 500, target minutes and session
 minutes 1–1440. Category names max 50 and descriptions max 200.
 Invalid requests return 400; missing authentication 401; inaccessible resources 404;
@@ -125,6 +137,7 @@ Controllers handle HTTP; CourseService / StudySessionService / CategoryService h
 EF Core persists entities; response DTOs exclude password hashes and navigation graphs.
 See [category management and validation](docs/category-management.md) for category ownership,
 field validation, deletion constraints and concurrent-write handling.
+See [API compatibility](docs/api-compatibility.md) for the shared services and stable legacy contracts.
 Earlier `/api/Study` and `/api/StudySession` routes remain for compatibility and are visible
 in Swagger, including archive/statistics contracts. Daily/weekly statistics use DateRangeStatsDto.
 Pass `?timeZoneId=Europe/Istanbul` for local calendar boundaries (default UTC); weeks start Monday.
@@ -144,7 +157,10 @@ Credentialed CORS is configured for `https://localhost:5173` in Development; pro
 must be explicitly configured. The frontend must use HTTPS and share the API's site.
 See [the browser session contract](docs/session-contract.md) for response codes, CSRF,
 cookie lifetime, refresh/logout behavior and request examples.
-Refresh-token hashing at rest and concurrent refresh-reuse detection remain follow-up hardening.
+Refresh tokens are stored only as SHA-256 hashes. Rotation locks the existing row
+inside a transaction so concurrent requests cannot both consume it. A consumed token
+is rejected; this does not revoke every descendant session when replay is detected.
+The upgrade preserves existing cookies; see [token migration and verification](docs/refresh-token-hardening.md).
 This is a portfolio backend, not a claim of completed production security.
 
 ## Tests

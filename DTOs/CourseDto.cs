@@ -14,7 +14,7 @@ public sealed class CreateCourseDto
 }
 
 public sealed record CourseDto(int Id, string Title, string? Description,
-    int TargetMinutes, int CategoryId, int TotalFocusedMinutes);
+    int TargetMinutes, int CategoryId, int TotalFocusedMinutes, bool IsCompleted = false);
 
 public sealed class CreateCourseSessionDto
 {

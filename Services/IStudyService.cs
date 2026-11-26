@@ -6,9 +6,9 @@ public interface IStudyService
 {
     Task<PagedResult<StudyDto>> GetAllStudiesAsync(int userId, StudyQueryParams queryParams);
 
-    Task<StudyDto?> GetStudyByIdAsync(int id, int userId);
+    Task<StudyDto?> GetStudyByIdAsync(int id, int userId, CancellationToken ct = default);
 
-    Task<StudyDto?> CreateStudyAsync(CreateStudyDto dto, int userId);
+    Task<StudyDto?> CreateStudyAsync(CreateStudyDto dto, int userId, CancellationToken ct = default);
 
     Task<StudyUpdateResult> UpdateStudyAsync(int id, UpdateStudyDto dto, int userId);
 

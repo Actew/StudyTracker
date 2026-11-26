@@ -57,12 +57,12 @@ public class AppDbContext : DbContext
             .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<RefreshToken>()
-            .Property(rt => rt.Token)
+            .Property(rt => rt.TokenHash)
             .IsRequired()
-            .HasMaxLength(500);
+            .HasMaxLength(64);
 
         modelBuilder.Entity<RefreshToken>()
-            .HasIndex(rt => rt.Token)
+            .HasIndex(rt => rt.TokenHash)
             .IsUnique();
 
         modelBuilder.Entity<User>()

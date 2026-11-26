@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace StudyTracker.API.DTOs;
 
 public class PaginationParams
@@ -7,6 +9,7 @@ public class PaginationParams
     private int _pageNumber = 1;
     private int _pageSize = 10;
 
+    [Range(1, PaginationLimits.MaxPage)]
     public int PageNumber
     {
         get => _pageNumber;

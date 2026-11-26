@@ -49,7 +49,7 @@ public sealed class CategoryConcurrencyTests(DatabaseFixture fixture) : IClassFi
         var delete = DeleteBeforeSave(categoryId);
         await using var db = _database.CreateContext(delete);
 
-        var course = await new CourseService(db).CreateAsync(
+        var course = await new CourseService(db, new StudyService(db)).CreateAsync(
             new CreateCourseDto { Title = "Course", CategoryId = categoryId }, _userId, default);
 
         Assert.Null(course);

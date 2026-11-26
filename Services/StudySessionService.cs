@@ -15,20 +15,24 @@ public class StudySessionService : IStudySessionService
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    public async Task<IEnumerable<StudySessionDto>> GetAllSessionsAsync(int userId)
-    {
-        return await _context.StudySessions
-            .Where(s => s.UserId == userId)
-            .Select(s => new StudySessionDto
-            {
-                Id = s.Id,
-                StudyId = s.StudyId,
-                StudyTitle = s.Study.Title,
-                FocusedMinutes = s.FocusedMinutes,
-                SessionDate = s.SessionDate
-            })
-            .ToListAsync();
-    }
+    private IQueryable<StudySessionDto> Query(int userId) => _context.StudySessions.AsNoTracking()
+        .Where(s => s.UserId == userId)
+        .OrderByDescending(s => s.SessionDate).ThenByDescending(s => s.Id)
+        .Select(s => new StudySessionDto
+        {
+            Id = s.Id,
+            StudyId = s.StudyId,
+            StudyTitle = s.Study.Title,
+            FocusedMinutes = s.FocusedMinutes,
+            SessionDate = s.SessionDate
+        });
+
+    public async Task<IEnumerable<StudySessionDto>> GetAllSessionsAsync(int userId) =>
+        await Query(userId).ToListAsync();
+
+    public async Task<IEnumerable<StudySessionDto>> GetPageAsync(
+        int userId, int page, int pageSize, CancellationToken ct = default) =>
+        await Query(userId).Skip(PaginationLimits.Offset(page, pageSize)).Take(pageSize).ToListAsync(ct);
 
     public async Task<StudySessionDto?> GetSessionByIdAsync(int id, int userId)
     {

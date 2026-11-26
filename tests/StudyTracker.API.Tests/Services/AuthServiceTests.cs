@@ -1,6 +1,11 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 using StudyTracker.API.DTOs;
 using StudyTracker.API.Models;
 using StudyTracker.API.Services;
@@ -37,7 +42,7 @@ public sealed class AuthServiceTests(DatabaseFixture fixture) : IClassFixture<Da
         Assert.Equal(email.ToUpperInvariant(), user.NormalizedEmail);
         Assert.NotEqual(PasswordVerificationResult.Failed,
             new PasswordHasher<User>().VerifyHashedPassword(user, user.PasswordHash, Password));
-        Assert.True(await db.RefreshTokens.AnyAsync(t => t.Token == result!.RefreshToken));
+        Assert.True(await db.RefreshTokens.AnyAsync(t => t.TokenHash == Hash(result!.RefreshToken)));
     }
 
     [Fact]
@@ -176,11 +181,87 @@ public sealed class AuthServiceTests(DatabaseFixture fixture) : IClassFixture<Da
         var login = await LoginAsync(email, Password);
         await using (var db = _database.CreateContext())
         {
-            await db.RefreshTokens.Where(t => t.Token == login!.RefreshToken)
+            await db.RefreshTokens.Where(t => t.TokenHash == Hash(login!.RefreshToken))
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.ExpiresAt, DateTime.UtcNow.AddSeconds(-1)));
         }
 
         Assert.Null(await RefreshAsync(login!.RefreshToken));
+    }
+
+    [Fact]
+    public async Task Refresh_ConcurrentRequests_OnlyOneSucceeds()
+    {
+        var email = TestData.Email();
+        await RegisterAsync(email);
+        var login = await LoginAsync(email, Password);
+
+        // Hold the row lock until both refresh calls are waiting on it.
+        await using var blocker = new NpgsqlConnection(_database.ConnectionString);
+        await blocker.OpenAsync();
+        await using var transaction = await blocker.BeginTransactionAsync();
+        await using (var select = new NpgsqlCommand(
+            """SELECT 1 FROM "RefreshTokens" WHERE "TokenHash" = @hash FOR UPDATE""", blocker, transaction))
+        {
+            select.Parameters.AddWithValue("hash", Hash(login!.RefreshToken));
+            await select.ExecuteScalarAsync();
+        }
+        var first = RefreshAsync(login.RefreshToken);
+        var second = RefreshAsync(login.RefreshToken);
+        Assert.True(await WaitForLockWaitersAsync(2));
+        await transaction.CommitAsync();
+
+        var winner = Assert.Single(await Task.WhenAll(first, second), r => r is not null)!;
+
+        Assert.NotNull((await GetTokenAsync(login.RefreshToken)).RevokedAt);
+        await using var db = _database.CreateContext();
+        Assert.Equal(1, await db.RefreshTokens.CountAsync(t => t.TokenHash == Hash(winner.RefreshToken)));
+        Assert.False(await db.RefreshTokens.AnyAsync(t => t.TokenHash == winner.RefreshToken));
+        Assert.Null(await RefreshAsync(login.RefreshToken));
+        Assert.True(await CreateService(db).RevokeTokenAsync(new RevokeTokenRequestDto { RefreshToken = winner.RefreshToken }));
+        Assert.Null(await RefreshAsync(winner.RefreshToken));
+    }
+
+    [Fact]
+    public async Task HashMigration_KeepsExistingCookieWorking()
+    {
+        const string beforeHashing = "20261112084519_UseStudySessionsAsDurationSource";
+        await using var database = await TestDatabase.CreateAsync();
+        await database.MigrateAsync(beforeHashing);
+        await using var db = database.CreateContext();
+        await db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO "Users" ("FirstName", "LastName", "Email", "NormalizedEmail", "PasswordHash", "CreatedAt", "FailedLoginAttempts")
+            VALUES ('Legacy', 'User', 'legacy@example.test', 'LEGACY@EXAMPLE.TEST', 'test-only', now(), 0);
+            INSERT INTO "RefreshTokens" ("Token", "CreatedAt", "ExpiresAt", "UserId")
+            SELECT 'legacy-cookie', now(), now() + interval '1 day', "Id" FROM "Users";
+            """);
+
+        await db.Database.MigrateAsync();
+
+        Assert.Equal(Hash("legacy-cookie"), (await db.RefreshTokens.AsNoTracking().SingleAsync()).TokenHash);
+        Assert.NotNull(await CreateService(db).RefreshTokenAsync(new RefreshTokenRequestDto { RefreshToken = "legacy-cookie" }));
+
+        var rows = await db.RefreshTokens.CountAsync();
+        await db.GetService<IMigrator>().MigrateAsync(beforeHashing);
+        db.ChangeTracker.Clear();
+        Assert.Equal(rows, await db.RefreshTokens.CountAsync());
+        Assert.False(await db.RefreshTokens.AnyAsync(t => t.RevokedAt == null));
+    }
+
+    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    private async Task<bool> WaitForLockWaitersAsync(int count)
+    {
+        await using var connection = new NpgsqlConnection(_database.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", connection);
+        for (var i = 0; i < 250; i++)
+        {
+            if ((long)(await command.ExecuteScalarAsync())! == count)
+                return true;
+            await Task.Delay(20);
+        }
+        return false;
     }
 
     private static AuthService CreateService(AppDbContext db) => new(db, Config, new PasswordHasher<User>());
@@ -222,7 +303,7 @@ public sealed class AuthServiceTests(DatabaseFixture fixture) : IClassFixture<Da
     private async Task<RefreshToken> GetTokenAsync(string token)
     {
         await using var db = _database.CreateContext();
-        return await db.RefreshTokens.AsNoTracking().SingleAsync(t => t.Token == token);
+        return await db.RefreshTokens.AsNoTracking().SingleAsync(t => t.TokenHash == Hash(token));
     }
 
     private async Task<int> CountTokensAsync(int userId)
