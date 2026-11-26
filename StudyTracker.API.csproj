@@ -29,15 +29,4 @@
 		<PackageReference Include="Swashbuckle.AspNetCore" Version="9.0.1" />
 	</ItemGroup>
 
-	<ItemGroup>
-		<!-- SQL Server migration history is preserved on disk but is not compiled
-		     into the PostgreSQL application. New migrations live below
-		     Migrations\PostgreSql. -->
-		<Compile Remove="Migrations\2026*.cs" />
-	</ItemGroup>
-
-	<ItemGroup>
-	  <Folder Include="Migrations\PostgreSql\" />
-	</ItemGroup>
-
 </Project>
