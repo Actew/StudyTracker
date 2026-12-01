@@ -54,8 +54,8 @@ public sealed class ArchiveTests(DatabaseFixture fixture) : IClassFixture<Databa
 
         Assert.Equal(0, (await _studies.GetAllStudiesAsync(_userId, new())).TotalCount);
         Assert.Null(await _studies.GetStudyByIdAsync(_studyId, _userId));
-        Assert.Empty(await _studies.GetStudiesByCategoryAsync(_categoryId, _userId));
-        Assert.Empty(await _studies.GetStudiesByCompletedAsync(false, _userId));
+        Assert.Equal(0, (await _studies.GetAllStudiesAsync(_userId, new() { CategoryId = _categoryId })).TotalCount);
+        Assert.Equal(0, (await _studies.GetAllStudiesAsync(_userId, new() { IsCompleted = false })).TotalCount);
     }
 
     [Fact]
@@ -85,14 +85,13 @@ public sealed class ArchiveTests(DatabaseFixture fixture) : IClassFixture<Databa
     [Fact]
     public async Task Archive_KeepsStatistics()
     {
-        var today = DateTime.UtcNow.Date;
         var overall = await _studies.GetStatsAsync(_userId);
-        var daily = await _studies.GetDateRangeStatsAsync(today, today, _userId);
+        var daily = await _studies.GetPeriodStatsAsync(_userId, ReportingPeriod.Day, "UTC");
 
         await _studies.DeleteStudyAsync(_studyId, _userId);
 
         var overallAfter = await _studies.GetStatsAsync(_userId);
-        var dailyAfter = await _studies.GetDateRangeStatsAsync(today, today, _userId);
+        var dailyAfter = await _studies.GetPeriodStatsAsync(_userId, ReportingPeriod.Day, "UTC");
         Assert.Equal(overall.TotalStudies, overallAfter.TotalStudies);
         Assert.Equal(overall.TotalFocusedMinutes, overallAfter.TotalFocusedMinutes);
         Assert.Equal(overall.FocusRate, overallAfter.FocusRate);

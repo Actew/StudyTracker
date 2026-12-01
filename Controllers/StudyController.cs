@@ -117,30 +117,6 @@ public class StudyController : ControllerBase
         return NoContent();
     }
 
-    [HttpGet("category/{categoryId}")]
-    public async Task<ActionResult<IEnumerable<StudyDto>>> GetStudiesByCategory(
-    int categoryId)
-    {
-        var userId = _currentUserService.UserId;
-
-        var studies =
-            await _studyService.GetStudiesByCategoryAsync(categoryId, userId);
-
-        return Ok(studies);
-    }
-
-    [HttpGet("completed")]
-    public async Task<ActionResult<IEnumerable<StudyDto>>> GetStudiesByCompleted(
-     bool isCompleted)
-    {
-        var userId = _currentUserService.UserId;
-
-        var studies =
-            await _studyService.GetStudiesByCompletedAsync(isCompleted, userId);
-
-        return Ok(studies);
-    }
-
     [HttpGet("stats")]
     public async Task<ActionResult<StudyStatsDto>> GetStats()
     {
