@@ -42,7 +42,7 @@ public sealed class GlobalExceptionMiddleware(RequestDelegate next, ILogger<Glob
             context.Response.Clear();
             if (status == 401) context.Response.Headers.WWWAuthenticate = "Bearer";
             await ApiErrors.Problem(context, status, title: ApiErrors.Title(status),
-                detail: status >= 500 ? "Lütfen daha sonra tekrar deneyin." : null).ExecuteAsync(context);
+                detail: status >= 500 ? "Please try again later." : null).ExecuteAsync(context);
         }
     }
 }

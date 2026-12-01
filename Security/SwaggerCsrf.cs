@@ -34,13 +34,13 @@ public static class SwaggerCsrf
                 });
 
                 if (!csrfResponse.ok) {
-                    throw new Error("CSRF tokenı alınamadı.");
+                    throw new Error("Could not get a CSRF token.");
                 }
 
                 const data = await csrfResponse.json();
 
                 if (!data.csrfToken) {
-                    throw new Error("CSRF cevabında token bulunamadı.");
+                    throw new Error("The CSRF response did not contain a token.");
                 }
 
                 request.headers = request.headers || {};

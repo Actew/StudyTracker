@@ -24,7 +24,7 @@ public class CurrentUserService : ICurrentUserService
             if (!int.TryParse(userIdClaim, out var userId))
             {
                 throw new UnauthorizedAccessException(
-                    "Kullanıcı kimliği bulunamadı.");
+                    "User id claim not found.");
             }
 
             return userId;

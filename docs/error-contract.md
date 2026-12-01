@@ -8,7 +8,7 @@ Successful JSON and empty 204 responses are not wrapped.
 ```json
 {
   "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
-  "title": "Kaynak bulunamadı.",
+  "title": "Resource not found.",
   "status": 404,
   "instance": "/api/Study/123",
   "traceId": "<request-correlation-id>"

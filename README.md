@@ -26,7 +26,7 @@ You need the .NET 10 SDK, Docker (or a local PostgreSQL 18) and a trusted develo
 certificate (`dotnet dev-certs https --trust`). No credentials are committed.
 
 1. Copy `.env.example` to `.env`, choose a password and start the database. It listens on
-   **localhost:55433**. To use an existing local PostgreSQL instead, see [DATABASE_SETUP.md](DATABASE_SETUP.md).
+   **localhost:55433**. To use an existing local PostgreSQL instead, see [the local PostgreSQL guide](docs/database-setup.md).
 
 ```powershell
 docker compose up -d db

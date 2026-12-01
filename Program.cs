@@ -16,7 +16,7 @@ using StudyTracker.API.Services;
 var builder = WebApplication.CreateBuilder(args);
 var jwtKey = builder.Configuration["Jwt:Key"];
 if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
-    throw new InvalidOperationException("Jwt:Key en az 32 UTF-8 bayt olmalı; User Secrets veya ortam değişkeniyle ayarlayın.");
+    throw new InvalidOperationException("Jwt:Key must be at least 32 UTF-8 bytes; set it with user secrets or an environment variable.");
 
 // No views are used; this also registers the antiforgery filters AuthController relies on.
 builder.Services.AddControllersWithViews();
@@ -53,8 +53,8 @@ builder.Services.AddRateLimiter(options =>
         }
 
         context.HttpContext.Response.Headers.CacheControl = "no-store";
-        await ApiErrors.Problem(context.HttpContext, 429, title: "Çok fazla giriş isteği.",
-            detail: "Lütfen belirtilen bekleme süresinden sonra tekrar deneyin.")
+        await ApiErrors.Problem(context.HttpContext, 429, title: "Too many login attempts.",
+            detail: "Try again after the time given in Retry-After.")
             .ExecuteAsync(context.HttpContext);
     };
 });
@@ -84,11 +84,11 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 context.HandleResponse();
                 context.Response.Headers.WWWAuthenticate = "Bearer";
                 context.Response.Headers.CacheControl = "no-store";
-                return ApiErrors.Problem(context.HttpContext, 401, title: "Oturum doğrulanamadı.",
-                    detail: "Access token eksik, geçersiz veya süresi dolmuş.").ExecuteAsync(context.HttpContext);
+                return ApiErrors.Problem(context.HttpContext, 401, title: "Authentication failed.",
+                    detail: "The access token is missing, invalid or expired.").ExecuteAsync(context.HttpContext);
             },
             OnForbidden = context => ApiErrors.Problem(context.HttpContext, 403,
-                title: "Bu işlem için yetkiniz yok.").ExecuteAsync(context.HttpContext)
+                title: "You do not have permission to do this.").ExecuteAsync(context.HttpContext)
         };
     });
 builder.Services.AddAuthorization();
@@ -104,7 +104,7 @@ builder.Services.AddSwaggerGen(options =>
             Scheme = "Bearer",
             BearerFormat = "JWT",
             In = Microsoft.OpenApi.Models.ParameterLocation.Header,
-            Description = "Yalnızca access token değerini girin; Bearer öneki otomatik eklenir."
+            Description = "Enter only the access token; the Bearer prefix is added automatically."
         });
         options.OperationFilter<ApiResponseOperationFilter>();
         options.OperationFilter<StatisticsOperationFilter>();
@@ -117,7 +117,7 @@ builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
 var baseConnectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException(
-        "ConnectionStrings:DefaultConnection yapılandırması bulunamadı.");
+        "ConnectionStrings:DefaultConnection is not configured.");
 
 var connectionStringBuilder = new NpgsqlConnectionStringBuilder(baseConnectionString);
 var databasePassword = builder.Configuration["Database:Password"];
@@ -138,7 +138,7 @@ foreach (var origin in frontendOrigins)
     if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) ||
         uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo) ||
         origin != uri.GetLeftPart(UriPartial.Authority))
-        throw new InvalidOperationException("Frontend:AllowedOrigins yalnızca açık HTTPS origin değerleri içermeli; yol, son / veya * kullanmayın.");
+        throw new InvalidOperationException("Frontend:AllowedOrigins must contain explicit HTTPS origins without a path, trailing slash or *.");
 }
 builder.Services.AddCors(options =>
 {

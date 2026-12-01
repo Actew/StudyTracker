@@ -21,7 +21,7 @@ public class CategoryController(ICategoryService categories, ICurrentUserService
     public async Task<ActionResult<CategoryDto>> GetCategory([Range(1, int.MaxValue)] int id, CancellationToken ct)
     {
         var category = await categories.GetByIdAsync(id, currentUser.UserId, ct);
-        return category is null ? Problem(statusCode: 404, title: "Kategori bulunamadı.") : Ok(category);
+        return category is null ? Problem(statusCode: 404, title: "Category not found.") : Ok(category);
     }
 
     [HttpPost]
@@ -38,7 +38,7 @@ public class CategoryController(ICategoryService categories, ICurrentUserService
     public async Task<IActionResult> UpdateCategory([Range(1, int.MaxValue)] int id, UpdateCategoryDto dto, CancellationToken ct)
     {
         var updated = await categories.UpdateAsync(id, dto, currentUser.UserId, ct);
-        return updated ? NoContent() : Problem(statusCode: 404, title: "Kategori bulunamadı.");
+        return updated ? NoContent() : Problem(statusCode: 404, title: "Category not found.");
     }
 
     [HttpDelete("{id:int}")]
@@ -50,9 +50,9 @@ public class CategoryController(ICategoryService categories, ICurrentUserService
         return await categories.DeleteAsync(id, currentUser.UserId, ct) switch
         {
             CategoryDeleteResult.Deleted => NoContent(),
-            CategoryDeleteResult.NotFound => Problem(statusCode: 404, title: "Kategori bulunamadı."),
-            _ => Problem(statusCode: 409, title: "Kategori silinemedi.",
-                detail: "Çalışması bulunan kategori silinemez. Arşivlenmiş çalışmalar da buna dahildir.")
+            CategoryDeleteResult.NotFound => Problem(statusCode: 404, title: "Category not found."),
+            _ => Problem(statusCode: 409, title: "Category cannot be deleted.",
+                detail: "A category that still has studies, including archived ones, cannot be deleted.")
         };
     }
 }

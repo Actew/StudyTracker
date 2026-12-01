@@ -34,8 +34,8 @@ public class AuthController : ControllerBase
 
         if (result == null)
         {
-            return Problem(statusCode: 409, title: "Kayıt oluşturulamadı.",
-                detail: "Bu e-posta adresi zaten kullanılıyor.");
+            return Problem(statusCode: 409, title: "Registration failed.",
+                detail: "This email address is already in use.");
         }
 
         SetRefreshTokenCookie(
@@ -56,8 +56,8 @@ public class AuthController : ControllerBase
         if (result == null)
         {
             // Keep missing account, wrong password and lockout indistinguishable.
-            return Problem(statusCode: 401, title: "Giriş başarısız.",
-                detail: "Bilgilerinizi kontrol edin veya daha sonra tekrar deneyin.");
+            return Problem(statusCode: 401, title: "Login failed.",
+                detail: "Check your credentials or try again later.");
         }
         SetRefreshTokenCookie(
             result.RefreshToken,
@@ -78,8 +78,8 @@ public class AuthController : ControllerBase
         if (string.IsNullOrWhiteSpace(refreshToken))
         {
             DeleteRefreshTokenCookie();
-            return Problem(statusCode: 401, title: "Oturum yenilenemedi.",
-                detail: "Tekrar giriş yapın.");
+            return Problem(statusCode: 401, title: "Session could not be refreshed.",
+                detail: "Please sign in again.");
         }
 
         var response = await _authService.RefreshTokenAsync(
@@ -92,8 +92,8 @@ public class AuthController : ControllerBase
         {
             DeleteRefreshTokenCookie();
 
-            return Problem(statusCode: 401, title: "Oturum yenilenemedi.",
-                detail: "Tekrar giriş yapın.");
+            return Problem(statusCode: 401, title: "Session could not be refreshed.",
+                detail: "Please sign in again.");
         }
 
         SetRefreshTokenCookie(
@@ -134,7 +134,7 @@ public class AuthController : ControllerBase
         Response.Headers["Cache-Control"] = "no-store";
 
         return Ok(new CsrfTokenResponseDto(tokens.RequestToken
-            ?? throw new InvalidOperationException("CSRF tokenı oluşturulamadı.")));
+            ?? throw new InvalidOperationException("Could not create a CSRF token.")));
     }
 
     private const string RefreshTokenCookieName =

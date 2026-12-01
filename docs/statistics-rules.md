@@ -1,106 +1,96 @@
-# Tarih, saat dilimi ve istatistik kuralları
+# Dates, time zones and statistics
 
-## UTC saklama, yerel takvimle raporlama
+## Store in UTC, report in the user's calendar
 
-Oluşturulma ve oturum zamanları UTC üretilir. PostgreSQL `timestamp with time zone`
-alanları bir anı saklar; kullanıcının saat dilimini saklamaz. Veritabanı/pgAdmin
-gösterimi bağlantının saat dilimine göre değişebilir. API zamanları UTC (`Z`) döndürür.
-Mevcut UTC kayıtları değiştirilmez; bu paket için migration gerekmez.
+Creation and session times are generated in UTC. PostgreSQL `timestamp with time zone`
+columns store an instant, not the user's time zone, so pgAdmin may display them in the
+connection's time zone. The API always returns UTC (`Z`) times.
 
-Günlük ve haftalık raporlara IANA saat dilimi gönderilir:
+Daily and weekly reports take an IANA time zone:
 
 ```http
 GET /api/Study/stats/today?timeZoneId=Europe/Istanbul
 GET /api/Study/stats/week?timeZoneId=Europe/Istanbul
 ```
 
-`timeZoneId` gönderilmezse UTC kullanılır. Geçersiz/boş veya Windows'a özgü
-bir ad (`Turkey Standard Time` gibi) 400 ve `errors.TimeZoneId` döndürür.
-Kullanıcı profilinde kalıcı saat dilimi alanı henüz yoktur. Frontend,
-`Intl.DateTimeFormat().resolvedOptions().timeZone` değerini bu parametreye gönderebilir.
-Bu seçim kayıt anını değiştirmez; hangi yerel güne/haftaya ait olduğunu belirler.
+Without `timeZoneId`, UTC is used. An invalid, empty or Windows-only name (such as
+`Turkey Standard Time`) returns 400 with `errors.TimeZoneId`. There is no stored time zone on
+the user profile yet; a frontend can send `Intl.DateTimeFormat().resolvedOptions().timeZone`.
+The time zone does not change when a session happened, only which local day or week it belongs to.
 
-## Gün ve hafta sınırları
+## Day and week boundaries
 
-- Bugün: kullanıcının yerel takviminde 00:00 ile ertesi gün 00:00 arası.
-- Hafta: Pazartesi 00:00 ile sonraki Pazartesi 00:00 arası, tam takvim haftası.
-  Önceki uygulama Pazartesi ile bugünün sonu arasını kullanıyordu.
-- Sorgu aralığı UTC'ye çevrilir: `SessionDate >= başlangıç && SessionDate < bitiş`.
-  Tam gece yarısındaki kayıt yalnızca başlayan güne/haftaya girer.
-- Yerel sınırlar ayrı ayrı dönüştürülür; UTC başlangıcına 24 saat/7 gün eklenmez.
-  Yaz saati değişiminde gün 23/25, hafta 167/169 saat olabilir.
-- Gece yarısı atlanmışsa ilk geçerli yerel dakika; iki kez yaşanmışsa UTC'de
-  daha erken olan an seçilir. Böylece tekrarlanan saat kaybolmaz.
+- Today: from 00:00 to the next day's 00:00 in the user's local calendar.
+- Week: a full calendar week from Monday 00:00 to the next Monday 00:00.
+- The range is converted to UTC and queried as `SessionDate >= start && SessionDate < end`,
+  so a session at exactly midnight belongs only to the day or week that starts then.
+- Each local boundary is converted on its own; 24 hours or 7 days are never added in UTC.
+  Around DST changes a day can be 23 or 25 hours and a week 167 or 169 hours.
+- If midnight is skipped, the first valid local minute is used; if it happens twice, the
+  earlier UTC instant is used, so the repeated hour is not lost.
 
-Örnek: İstanbul'da 13 Kasım 2026 günü UTC'de 12 Kasım 21:00 dahil,
-13 Kasım 21:00 hariç aralığıdır. Pazar gecesi 00:00 Pazartesiye geçtiğinde yeni hafta başlar.
+Example: in Istanbul, 13 November 2026 is the UTC range from 12 November 21:00 (inclusive)
+to 13 November 21:00 (exclusive). A new week starts when Sunday night turns into Monday 00:00.
 
-`TimeZoneInfo` işletim sisteminin saat dilimi verisini kullanır. Sunucunun işletim
-sistemi/saat dilimi güncellemeleri güncel tutulmalıdır. IANA kuralları siyasi
-kararlarla değişebilir; [IANA veritabanı](https://www.iana.org/time-zones) ve
-[.NET saat dilimi desteği](https://devblogs.microsoft.com/dotnet/date-time-and-time-zone-enhancements-in-net-6/)
-bu bağımlılığı açıklar. Saatler sabit `+3` gibi kodlanmaz.
+`TimeZoneInfo` uses the operating system's time zone data, so keep the server's OS and time
+zone updates current. IANA rules change with political decisions; see the
+[IANA database](https://www.iana.org/time-zones) and
+[.NET time zone support](https://devblogs.microsoft.com/dotnet/date-time-and-time-zone-enhancements-in-net-6/).
+Offsets such as `+3` are never hard-coded.
 
-## Günlük/haftalık cevap
+## Daily and weekly response
 
-`DateRangeStatsDto` şu alanları döndürür:
+`DateRangeStatsDto` returns:
 
-| Alan | Anlamı |
+| Field | Meaning |
 | --- | --- |
-| `totalSessions` | Aralıktaki oturum sayısı |
-| `totalFocusedMinutes` | Bu oturumların dakika toplamı |
-| `totalStudies` | Aralıkta en az bir oturumu olan farklı çalışma sayısı |
-| `totalTargetMinutes` | Bu çalışmaların güncel hedeflerinin toplamı; her çalışma bir kez |
-| `focusRate` | Dakika toplamı / hedef toplamı × 100 |
-| `timeZoneId` | Hesaplamada kullanılan saat dilimi |
-| `periodStartUtc` | Aralığın dahil başlangıcı |
-| `periodEndUtcExclusive` | Aralığın hariç bitişi |
+| `totalSessions` | Number of sessions in the range |
+| `totalFocusedMinutes` | Sum of their minutes |
+| `totalStudies` | Number of distinct studies with at least one session in the range |
+| `totalTargetMinutes` | Sum of those studies' current targets, each study counted once |
+| `focusRate` | Total minutes / total target × 100 |
+| `timeZoneId` | Time zone used for the calculation |
+| `periodStartUtc` | Inclusive start of the range |
+| `periodEndUtcExclusive` | Exclusive end of the range |
 
-Hesaplama saati `TimeProvider` üzerinden bir kez alınır; testlerde sabitlenebilir.
-Servisteki eski tarih aralığı yardımcısı yalnızca UTC tarihleri kabul eder ve son
-takvim gününü dahil eder. HTTP bugün/hafta uçları yukarıdaki yerel sınırları kullanır.
+The current time is read once through `TimeProvider`, so tests can fix it.
 
-## Odaklanma oranının hedefi
+## Focus rate target
 
-Günlük/haftalık oran mevcut davranışı korur: **yalnızca o aralıkta çalışılan
-derslerin güncel hedef toplamına** göre hesaplanır. Aynı derse ait üç oturum
-hedefi üç kez saydırmaz. Örneğin 60 ve 40 dakika hedefli iki derste toplam
-50 dakika çalışmak %50'dir. O gün hiç çalışılmayan bir dersin hedefi eklenmez.
-Bu oran günlük plan tamamlama ölçüsü değildir; ayrı günlük hedef modeli henüz yoktur.
+The daily and weekly rate uses **the current targets of the studies worked on in that range**
+only. Three sessions of the same study do not count its target three times. For example,
+50 minutes across two studies with 60 and 40 minute targets is 50%. A study with no session
+that day adds no target. This is not a daily plan completion rate; there is no separate daily
+goal model yet.
 
-Genel istatistikte hedef, kullanıcının bütün çalışmalarının güncel hedef toplamıdır;
-hiç oturumu olmayan çalışmalar da dahildir. Kategori raporundaki hedef ve dakika
-toplamları da aynı genel mantığın ilgili kategoriye uygulanmış halidir.
+Overall statistics use the current targets of all the user's studies, including studies with
+no sessions. Category reports apply the same rule per category.
 
-Hedef toplamı sıfırsa oran 0'dır. Sonuç iki ondalığa `Math.Round` varsayılan
-`ToEven` kuralıyla yuvarlanır ve %100 ile sınırlandırılmaz; 10 dakikalık hedefe
-25 dakika çalışma %250 olabilir. Hedef sonradan değiştirilirse geçmiş oran da
-değişir; oturum dakikaları değişmez. Tarihsel hedef kopyası tutulmaz.
+If the target total is zero, the rate is 0. The result is rounded to two decimals with
+`Math.Round` (banker's rounding) and is not capped at 100%: 25 minutes against a 10 minute
+target is 250%. Changing a target later also changes past rates; session minutes stay the
+same. No history of targets is kept.
 
-## Arşiv ve oturum zamanı
+## Archives and session time
 
-Arşivleme çalışmaların geçmişini silmez. Arşivlenmiş çalışmaların oturumları,
-çalışma sayıları ve yukarıdaki kurala uyan hedefleri raporlara dahildir.
-Aktif çalışma listeleri bunları varsayılan olarak gizlemeyi sürdürür.
-Başka kullanıcının kayıtları rapora dahil edilmez.
+Archiving does not remove history. Sessions, study counts and targets of archived studies
+still count in reports under the rules above, while active study lists keep hiding them.
+Other users' data is never included.
 
-Bir oturumda yalnızca `SessionDate` ve dakika bilgisi vardır; başlangıç/bitiş
-aralığı yoktur. Bütün dakika, oturumun kaydedildiği anın yerel gününe atanır.
-Gece yarısını aşan gerçek çalışma iki güne bölünmez. Böyle bir özellik için
-ayrı başlangıç/bitiş modeli gerekir.
+A session only has `SessionDate` and minutes, not a start and end time. All of its minutes go
+to the local day of the moment it was recorded; a session that crosses midnight is not split.
+That would need a separate start/end model.
 
-## Doğrulama
+## Tests
 
-`StatisticsTests` ayrı, geçici PostgreSQL veritabanında çalışır ve sonunda yalnızca
-kendi veritabanını siler; `ReportingCalendarTests` veritabanı gerektirmez.
-`STUDYTRACKER_TEST_CONNECTION` için README'deki test sunucusu ayarını kullanın:
+`StatisticsTests` runs against its own temporary PostgreSQL database and drops it afterwards;
+`ReportingCalendarTests` needs no database. Use the test connection from the README:
 
 ```powershell
 dotnet test --project tests/StudyTracker.API.Tests --filter-class "*StatisticsTests" --filter-class "*ReportingCalendarTests"
 ```
 
-Sabit saatle gece yarısının iki yanı, tam sınır anı, Pazartesi geçişi, yıl geçişi,
-23/25 saatlik günler, 167/169 saatlik haftalar, atlanan/tekrarlanan gece yarısı,
-boş veri, sıfır hedef, %100 üstü oran, hedef değişikliği, arşiv ve kullanıcı
-ayrımı doğrulanır. API kontrolleri saat dilimi parametresini, geçersiz değerlerin
-400 cevabını ve gerçek JSON/Swagger sözleşmesini de kontrol eder.
+With a fixed clock they cover both sides of midnight, the exact boundary, Monday and year
+changes, 23/25 hour days, 167/169 hour weeks, skipped and repeated midnights, empty data, zero
+targets, rates above 100%, target changes, archives and user isolation. The API tests also
+check the time zone parameter, 400 responses for invalid values and the JSON/Swagger contract.

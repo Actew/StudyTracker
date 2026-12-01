@@ -47,7 +47,7 @@ public class StudySessionController : ControllerBase
             await _studySessionService.GetSessionByIdAsync(id, userId);
 
         if (session == null)
-            return Problem(statusCode: 404, title: "Çalışma oturumu bulunamadı.");
+            return Problem(statusCode: 404, title: "Study session not found.");
 
         return Ok(session);
     }
@@ -64,7 +64,7 @@ public class StudySessionController : ControllerBase
 
         if (createdSession == null)
         {
-            ModelState.AddModelError(nameof(dto.StudyId), "Çalışma bulunamadı veya arşivlenmiş.");
+            ModelState.AddModelError(nameof(dto.StudyId), "The study was not found or is archived.");
             return ValidationProblem(ModelState);
         }
 
@@ -85,7 +85,7 @@ public class StudySessionController : ControllerBase
             await _studySessionService.DeleteSessionAsync(id, userId);
 
         if (!deleted)
-            return Problem(statusCode: 404, title: "Çalışma oturumu bulunamadı.");
+            return Problem(statusCode: 404, title: "Study session not found.");
 
         return NoContent();
     }

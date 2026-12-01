@@ -11,7 +11,7 @@ public sealed class ProblemDetailsSchemaFilter : ISchemaFilter
         schema.Properties["traceId"] = new OpenApiSchema
         {
             Type = "string",
-            Description = "Hata cevabını sunucu loglarıyla eşleştiren takip kimliği."
+            Description = "Trace identifier that links the error to server logs."
         };
         schema.Required.Add("traceId");
     }
