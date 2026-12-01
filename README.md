@@ -99,7 +99,7 @@ Swagger's Authorize token is not automatically replaced after refresh.
 | `/api/Auth/refresh`, `/api/Auth/revoke` | POST | Renew / end a session |
 | `/health` | GET | Database connectivity |
 
-`/api/Study` accepts `?pageNumber=1&pageSize=10` (page size capped at 50) and `/api/StudySession`
+`/api/Study` accepts `?pageNumber=1&pageSize=10` (page size 1–50) and `/api/StudySession`
 accepts `?page=1&pageSize=20` (page size 1–100); the page number is at most 1,000,000.
 DELETE archives a study and preserves its sessions.
 Titles are required (max 100 characters), descriptions max 500, target minutes and session

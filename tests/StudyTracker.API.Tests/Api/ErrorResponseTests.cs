@@ -18,6 +18,9 @@ public sealed class ErrorResponseTests(ApiFactory api) : IClassFixture<ApiFactor
     }
 
     [Theory]
+    [InlineData("/api/Study?pageNumber=0")]
+    [InlineData("/api/Study?pageSize=0")]
+    [InlineData("/api/Study?pageSize=51")]
     [InlineData("/api/Study?pageNumber=2147483647&pageSize=50")]
     [InlineData("/api/StudySession?page=0")]
     [InlineData("/api/StudySession?page=2147483647&pageSize=100")]
