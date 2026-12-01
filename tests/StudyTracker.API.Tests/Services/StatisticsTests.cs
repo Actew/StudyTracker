@@ -175,17 +175,6 @@ public sealed class StatisticsTests(DatabaseFixture fixture) : IClassFixture<Dat
     }
 
     [Fact]
-    public async Task DateRange_RejectsInvalidInput()
-    {
-        var unspecified = DateTime.SpecifyKind(Utc("2026-11-12T00:00:00Z"), DateTimeKind.Unspecified);
-
-        await Assert.ThrowsAnyAsync<ArgumentException>(() =>
-            _service.GetDateRangeStatsAsync(unspecified, Utc("2026-11-12T00:00:00Z"), _userId));
-        await Assert.ThrowsAnyAsync<ArgumentException>(() =>
-            _service.GetDateRangeStatsAsync(Utc("2026-11-13T00:00:00Z"), Utc("2026-11-12T00:00:00Z"), _userId));
-    }
-
-    [Fact]
     public async Task CreateSession_UsesUtcClock()
     {
         var sessions = new StudySessionService(_db, _clock);

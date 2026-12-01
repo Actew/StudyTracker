@@ -280,40 +280,6 @@ public class StudyService : IStudyService
         return true;
     }
 
-    public async Task<IEnumerable<StudyDto>> GetStudiesByCategoryAsync(
-        int categoryId,
-        int userId)
-    {
-        var query = _context.Studies
-            .AsNoTracking()
-            .Where(s =>
-                s.CategoryId == categoryId &&
-                s.UserId == userId &&
-                !s.IsArchived)
-            .OrderByDescending(s => s.CreatedAt)
-            .ThenBy(s => s.Id);
-
-        return await ProjectToStudyDto(query)
-            .ToListAsync();
-    }
-
-    public async Task<List<StudyDto>> GetStudiesByCompletedAsync(
-        bool isCompleted,
-        int userId)
-    {
-        var query = _context.Studies
-            .AsNoTracking()
-            .Where(s =>
-                s.IsCompleted == isCompleted &&
-                s.UserId == userId &&
-                !s.IsArchived)
-            .OrderByDescending(s => s.CreatedAt)
-            .ThenBy(s => s.Id);
-
-        return await ProjectToStudyDto(query)
-            .ToListAsync();
-    }
-
     public async Task<StudyStatsDto> GetStatsAsync(int userId)
     {
         // Historical statistics include archived studies and their sessions.
@@ -350,16 +316,6 @@ public class StudyService : IStudyService
                 totalFocusedMinutes,
                 totalTargetMinutes)
         };
-    }
-
-    // Compatibility helper: its input calendar dates are explicitly UTC, inclusive at both ends.
-    public Task<DateRangeStatsDto> GetDateRangeStatsAsync(DateTime startDate, DateTime endDate, int userId)
-    {
-        if (startDate.Kind != DateTimeKind.Utc || endDate.Kind != DateTimeKind.Utc)
-            throw new ArgumentException("Tarih aralığı UTC olmalıdır.");
-        if (startDate.Date > endDate.Date)
-            throw new ArgumentException("Başlangıç tarihi bitiş tarihinden sonra olamaz.");
-        return GetWindowStatsAsync(new ReportingWindow(startDate.Date, endDate.Date.AddDays(1), "UTC"), userId);
     }
 
     public Task<DateRangeStatsDto> GetPeriodStatsAsync(int userId, ReportingPeriod period,
