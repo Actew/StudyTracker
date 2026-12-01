@@ -38,7 +38,7 @@ public sealed class AuthEndpointTests(ApiFactory api) : IClassFixture<ApiFactory
         using var client = api.CreateApiClient();
         client.Http.DefaultRequestHeaders.Add("Origin", ApiFactory.Frontend);
 
-        using var response = await client.Http.GetAsync("/courses");
+        using var response = await client.Http.GetAsync("/api/Study");
 
         await response.AssertStatusAsync(HttpStatusCode.Unauthorized);
         Assert.Equal("Bearer", response.Headers.WwwAuthenticate.ToString());
@@ -47,8 +47,8 @@ public sealed class AuthEndpointTests(ApiFactory api) : IClassFixture<ApiFactory
     }
 
     [Theory]
-    [InlineData("/courses")]
-    [InlineData("/study-sessions")]
+    [InlineData("/api/Study")]
+    [InlineData("/api/StudySession")]
     public async Task Endpoints_RequireToken(string path)
     {
         using var client = api.CreateApiClient();
@@ -64,7 +64,7 @@ public sealed class AuthEndpointTests(ApiFactory api) : IClassFixture<ApiFactory
         using var client = api.CreateApiClient();
         client.UseToken(expired ? CreateToken(DateTime.UtcNow.AddSeconds(-1)) : "not-a-jwt");
 
-        await client.Http.GetAsync("/courses").AssertStatusAsync(HttpStatusCode.Unauthorized);
+        await client.Http.GetAsync("/api/Study").AssertStatusAsync(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class AuthEndpointTests(ApiFactory api) : IClassFixture<ApiFactory
         client.Http.DefaultRequestHeaders.Add("Origin", ApiFactory.Frontend);
         client.UseToken(CreateToken(DateTime.UtcNow.AddMinutes(5)));
 
-        using var response = await client.Http.GetAsync("/courses");
+        using var response = await client.Http.GetAsync("/api/Study");
 
         await response.AssertStatusAsync(HttpStatusCode.Unauthorized);
         Assert.Equal(ApiFactory.Frontend, Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));

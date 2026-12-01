@@ -11,11 +11,11 @@ CSRF on auth POSTs, access token in JSON and absolute session expiry.
    The existing Windows installation is `localhost:5433`, `study_tracker_db`.
 3. Review and apply the committed `HashRefreshTokens` migration with
    `dotnet ef database update -- --environment Development`.
-4. Restart the API and verify login, refresh, revoke and course/session totals.
+4. Restart the API and verify login, refresh, revoke and study/session totals.
 
 The migration renames Token to TokenHash, hashes every existing token using
 PostgreSQL's built-in SHA-256, narrows the column and renames its unique index.
-It does not require pgcrypto, replace users, change course/session data or edit
+It does not require pgcrypto, replace users, change study/session data or edit
 connection settings. Existing raw cookies remain valid after the upgrade.
 Old API binaries must not run while/after the column rename is applied.
 The previous migrations are unchanged.

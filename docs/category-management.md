@@ -36,7 +36,7 @@ A category belonging to another user behaves like a nonexistent category (404).
 Deleting an already deleted category also returns 404; category deletion is not the
 same contract as repeatable auth logout, which returns 204.
 
-When creating a Course/Study or updating a Study, missing and foreign categories produce
+When creating or updating a Study, missing and foreign categories produce
 400 with an `errors.CategoryId` entry. A missing, archived or foreign Study update produces
 404 before evaluating its category selection. This prevents disclosure of another user's data.
 Rejected category selection does not partially update the study.
@@ -46,7 +46,7 @@ Rejected category selection does not partially update the study.
 Category deletion checks all related studies, including archived ones. The existing PostgreSQL
 RESTRICT foreign key remains the final protection. If a study is inserted after the pre-check,
 the service maps the FK violation to InUse (HTTP 409) and clears the pending deletion state.
-If a category disappears between a Course/Study category check and SaveChanges, the FK
+If a category disappears between a Study category check and SaveChanges, the FK
 failure maps to invalid category (HTTP 400). A row removed during update/delete maps to
 NotFound rather than a generic 500. Unrelated database failures are not hidden.
 
@@ -68,5 +68,5 @@ dotnet test --project tests/StudyTracker.API.Tests --filter-class "*Category*"
 
 `CategoryConcurrencyTests` uses independent connections and SaveChanges interceptors to insert/delete rows exactly
 between the pre-check and write, so race handling is tested without timing-dependent sleeps.
-It covers concurrent study creation, category deletion during Course/Study creation and update,
+It covers concurrent study creation, category deletion during Study creation and update,
 and category disappearance during update/delete.

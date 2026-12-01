@@ -33,7 +33,7 @@ Testler `tests/StudyTracker.API.Tests` projesindedir.
 
 | Klasör | Kontrol edilen davranış |
 | --- | --- |
-| `Api` | `WebApplicationFactory` ile bellekte çalışan API: kayıt → giriş → yenileme → çıkış, CSRF/cookie/CORS, giriş hız sınırı; kategori, kurs, oturum ve eski Study uçları; arşiv → geri yükleme; kullanıcı ayrımı; birlikte filtreleme/sıralama/sayfalama; istatistik ve saat dilimi; ProblemDetails ve Swagger sözleşmeleri |
+| `Api` | `WebApplicationFactory` ile bellekte çalışan API: kayıt → giriş → yenileme → çıkış, CSRF/cookie/CORS, giriş hız sınırı; kategori, Study ve oturum uçları; arşiv → geri yükleme; kullanıcı ayrımı; birlikte filtreleme/sıralama/sayfalama; istatistik ve saat dilimi; ProblemDetails ve Swagger sözleşmeleri |
 | `Services` | Parola doğrulama, e-posta normalizasyonu, benzersizlik yarışı, paralel başarısız girişler, geçici kilit, RememberMe, refresh süresi; paralel refresh yarışı; arşiv kısıtları ve geçmiş istatistikler; eşzamanlı kategori silme/yazma yarışları; UTC, kullanıcı takvimi, gece yarısı/hafta/yıl sınırları, yaz saati, boş veri ve hedef oranı |
 | `Data` | Migration–model uyumu, arşiv, e-posta ve refresh token hash migration'larında verinin korunması, eski süre verisinde güvenli migration, geri alma/yeniden uygulama |
 | `Errors` | ProblemDetails, durum kodları, log seviyeleri, iptal ve başlamış cevap davranışları; veritabanı gerektirmez |

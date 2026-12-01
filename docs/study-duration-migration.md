@@ -2,7 +2,7 @@
 
 `StudySessions.FocusedMinutes` is now the only persisted source for actual study time.
 `Study.FocusedMinutes` has been removed from the entity and database table.
-Course and Study responses calculate `totalFocusedMinutes` by summing owned sessions;
+Study responses calculate `totalFocusedMinutes` by summing owned sessions;
 an empty session history returns zero. Creating or editing study metadata cannot write a total.
 
 ## API changes
@@ -13,10 +13,8 @@ an empty session history returns zero. Creating or editing study metadata cannot
 - StudyDto exposes `categoryId`, `categoryName` and `totalFocusedMinutes`.
   It no longer exposes a Category entity / navigation graph.
 - Study creation, detail and lists return the same StudyDto contract.
-- Session creation/deletion immediately affects totals in both the legacy Study API
-  and the public Course API. No second total or synchronization job is maintained.
-- Compatibility `/api/Study` endpoints are documented in Swagger alongside the public
-  Course API; both use the same session-based duration source.
+- Session creation/deletion immediately affects study totals. No second total or
+  synchronization job is maintained.
 
 ## Safe migration
 
@@ -44,7 +42,7 @@ ORDER BY s."Id";
 5. Apply `dotnet ef database update`. The migration locks Studies for the duration of
    its transaction and refuses to drop the column if any nonzero value remains.
    A rejected migration rolls back and is not recorded as applied. Existing sessions are untouched.
-6. Restart the new API version and verify Study / Course totals.
+6. Restart the new API version and verify study totals.
 
 The local application database audit for this change found **zero Study rows**, so no
 legacy minutes needed conversion. A verified local backup was taken before applying the migration.

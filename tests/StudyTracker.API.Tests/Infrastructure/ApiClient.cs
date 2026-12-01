@@ -56,16 +56,16 @@ public sealed class ApiClient(HttpClient http, CookieContainer cookies) : IDispo
         return await response.ReadIdAsync();
     }
 
-    public async Task<int> CreateCourseAsync(int categoryId, string title = "Course", int targetMinutes = 60)
+    public async Task<int> CreateStudyAsync(int categoryId, string title = "Study", int targetMinutes = 60)
     {
-        using var response = await Http.PostAsJsonAsync("/courses", new { title, categoryId, targetMinutes });
+        using var response = await Http.PostAsJsonAsync("/api/Study", new { title, categoryId, targetMinutes });
         await response.AssertStatusAsync(HttpStatusCode.Created);
         return await response.ReadIdAsync();
     }
 
-    public async Task<int> CreateSessionAsync(int courseId, int focusedMinutes)
+    public async Task<int> CreateSessionAsync(int studyId, int focusedMinutes)
     {
-        using var response = await Http.PostAsJsonAsync("/study-sessions", new { courseId, focusedMinutes });
+        using var response = await Http.PostAsJsonAsync("/api/StudySession", new { studyId, focusedMinutes });
         await response.AssertStatusAsync(HttpStatusCode.Created);
         return await response.ReadIdAsync();
     }

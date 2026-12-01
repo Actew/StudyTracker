@@ -27,9 +27,6 @@ public class StudySessionService : IStudySessionService
             SessionDate = s.SessionDate
         });
 
-    public async Task<IEnumerable<StudySessionDto>> GetAllSessionsAsync(int userId) =>
-        await Query(userId).ToListAsync();
-
     public async Task<IEnumerable<StudySessionDto>> GetPageAsync(
         int userId, int page, int pageSize, CancellationToken ct = default) =>
         await Query(userId).Skip(PaginationLimits.Offset(page, pageSize)).Take(pageSize).ToListAsync(ct);

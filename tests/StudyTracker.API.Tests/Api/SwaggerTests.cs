@@ -39,13 +39,13 @@ public sealed class SwaggerTests(ApiFactory api) : IClassFixture<ApiFactory>
     {
         var paths = (await GetSpecAsync())["paths"]!;
 
-        Assert.NotNull(paths["/courses"]!["post"]);
-        Assert.NotNull(paths["/study-sessions"]!["get"]);
-        Assert.NotEmpty(paths["/courses"]!["get"]!["security"]!.AsArray());
+        Assert.NotNull(paths["/api/Study"]!["post"]);
+        Assert.NotNull(paths["/api/StudySession"]!["get"]);
+        Assert.NotEmpty(paths["/api/Study"]!["get"]!["security"]!.AsArray());
         Assert.Equal(0, paths["/api/Auth/login"]!["post"]!["security"]?.AsArray().Count ?? 0);
         Assert.Equal(0, paths["/health"]!["get"]!["security"]?.AsArray().Count ?? 0);
         Assert.NotNull(paths["/api/Auth/csrf"]!["get"]!["responses"]!["200"]);
-        Assert.NotNull(paths["/courses"]!["post"]!["responses"]!["201"]);
+        Assert.NotNull(paths["/api/Study"]!["post"]!["responses"]!["201"]);
     }
 
     [Fact]

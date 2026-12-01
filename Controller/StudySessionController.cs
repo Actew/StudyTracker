@@ -25,16 +25,13 @@ public class StudySessionController : ControllerBase
     [HttpGet]
     [ProducesResponseType(typeof(IEnumerable<StudySessionDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IEnumerable<StudySessionDto>>> GetAllSessions(
-        [FromQuery, Range(1, PaginationLimits.MaxPage)] int? page = null,
-        [FromQuery, Range(1, PaginationLimits.MaxPageSize)] int? pageSize = null,
+        [FromQuery, Range(1, PaginationLimits.MaxPage)] int page = 1,
+        [FromQuery, Range(1, PaginationLimits.MaxPageSize)] int pageSize = 20,
         CancellationToken ct = default)
     {
         var userId = _currentUserService.UserId;
 
-        var sessions =
-            page.HasValue || pageSize.HasValue
-                ? await _studySessionService.GetPageAsync(userId, page ?? 1, pageSize ?? 20, ct)
-                : await _studySessionService.GetAllSessionsAsync(userId);
+        var sessions = await _studySessionService.GetPageAsync(userId, page, pageSize, ct);
 
         return Ok(sessions);
     }

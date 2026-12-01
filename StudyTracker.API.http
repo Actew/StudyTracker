@@ -1,7 +1,7 @@
 @baseUrl = https://localhost:7058
 @accessToken = paste-access-token-here
 @categoryId = 1
-@courseId = 1
+@studyId = 1
 
 ### PostgreSQL connectivity
 GET {{baseUrl}}/health
@@ -13,24 +13,24 @@ Content-Type: application/json
 
 {"categoryName":"Backend","categoryDescription":"Backend development"}
 
-### Create a course (use the returned category ID)
-POST {{baseUrl}}/courses
+### Create a study (use the returned category ID)
+POST {{baseUrl}}/api/Study
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {"title":"C# and REST APIs","targetMinutes":120,"categoryId":{{categoryId}}}
 
-### List courses
-GET {{baseUrl}}/courses?page=1&pageSize=20
+### List studies
+GET {{baseUrl}}/api/Study?pageNumber=1&pageSize=10
 Authorization: Bearer {{accessToken}}
 
-### Record study time (use the returned course ID)
-POST {{baseUrl}}/study-sessions
+### Record study time (use the returned study ID)
+POST {{baseUrl}}/api/StudySession
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
-{"courseId":{{courseId}},"focusedMinutes":25}
+{"studyId":{{studyId}},"focusedMinutes":25}
 
 ### List sessions
-GET {{baseUrl}}/study-sessions
+GET {{baseUrl}}/api/StudySession
 Authorization: Bearer {{accessToken}}

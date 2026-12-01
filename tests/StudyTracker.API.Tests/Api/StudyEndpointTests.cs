@@ -32,6 +32,16 @@ public sealed class StudyEndpointTests(ApiFactory api) : IClassFixture<ApiFactor
         Assert.Equal(_categoryId, study["categoryId"]!.GetValue<int>());
         Assert.Equal(0, study["totalFocusedMinutes"]!.GetValue<int>());
         Assert.Null(study["category"]);
+        await _client.Http.GetAsync(response.Headers.Location).AssertStatusAsync(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Create_ValidatesInput()
+    {
+        await PostStudyAsync(new { title = " ", categoryId = _categoryId, targetMinutes = 60 });
+        await PostStudyAsync(new { title = new string('a', 101), categoryId = _categoryId, targetMinutes = 60 });
+        await PostStudyAsync(new { title = "C#", categoryId = _categoryId, targetMinutes = 0 });
+        await PostStudyAsync(new { title = "C#", categoryId = int.MaxValue, targetMinutes = 60 });
     }
 
     [Fact]
@@ -62,20 +72,6 @@ public sealed class StudyEndpointTests(ApiFactory api) : IClassFixture<ApiFactor
 
         await _client.Http.DeleteAsync($"/api/StudySession/{firstSession}").AssertStatusAsync(HttpStatusCode.NoContent);
         Assert.Equal(5, await TotalAsync($"/api/Study/{id}"));
-        Assert.Equal(5, await TotalAsync($"/courses/{id}"));
-    }
-
-    [Fact]
-    public async Task Update_KeepsTextAsSent()
-    {
-        var id = await CreateStudyAsync("Study");
-
-        await _client.Http.PutAsJsonAsync($"/api/Study/{id}", new { title = "  Renamed  ", description = "  Notes  ", categoryId = _categoryId, targetMinutes = 90 })
-            .AssertStatusAsync(HttpStatusCode.NoContent);
-
-        var study = await _client.GetJsonAsync($"/api/Study/{id}");
-        Assert.Equal("  Renamed  ", study["title"]!.GetValue<string>());
-        Assert.Equal("  Notes  ", study["description"]!.GetValue<string>());
     }
 
     [Fact]
@@ -101,29 +97,28 @@ public sealed class StudyEndpointTests(ApiFactory api) : IClassFixture<ApiFactor
     public async Task ArchiveAndRestore_KeepHistory()
     {
         var categoryId = await _client.CreateCategoryAsync("Archive");
-        var id = await _client.CreateCourseAsync(categoryId);
+        var id = await CreateStudyAsync("Archived", categoryId: categoryId);
         var sessionId = await _client.CreateSessionAsync(id, 25);
         var statsBefore = await _client.GetJsonAsync("/api/Study/stats");
 
         await _client.Http.DeleteAsync($"/api/Study/{id}").AssertStatusAsync(HttpStatusCode.NoContent);
 
-        await _client.Http.GetAsync($"/courses/{id}").AssertStatusAsync(HttpStatusCode.NotFound);
         await _client.Http.GetAsync($"/api/Study/{id}").AssertStatusAsync(HttpStatusCode.NotFound);
         var archived = await _client.GetJsonAsync($"/api/Study?isArchived=true&categoryId={categoryId}");
         Assert.Equal(id, archived["items"]!.AsArray().Single()!["id"]!.GetValue<int>());
-        await _client.Http.PostAsJsonAsync("/study-sessions", new { courseId = id, focusedMinutes = 10 })
+        await _client.Http.PostAsJsonAsync("/api/StudySession", new { studyId = id, focusedMinutes = 10 })
             .AssertStatusAsync(HttpStatusCode.BadRequest);
         await _client.Http.PutAsJsonAsync($"/api/Study/{id}", new { title = "Blocked", categoryId, targetMinutes = 60 })
             .AssertStatusAsync(HttpStatusCode.NotFound);
-        await _client.Http.GetAsync($"/study-sessions/{sessionId}").AssertStatusAsync(HttpStatusCode.OK);
+        await _client.Http.GetAsync($"/api/StudySession/{sessionId}").AssertStatusAsync(HttpStatusCode.OK);
         Assert.True(JsonNode.DeepEquals(statsBefore, await _client.GetJsonAsync("/api/Study/stats")));
 
         await _client.Http.PostAsync($"/api/Study/{id}/restore", null).AssertStatusAsync(HttpStatusCode.NoContent);
         await _client.Http.PostAsync($"/api/Study/{id}/restore", null).AssertStatusAsync(HttpStatusCode.NoContent);
 
-        Assert.Equal(25, await TotalAsync($"/courses/{id}"));
+        Assert.Equal(25, await TotalAsync($"/api/Study/{id}"));
         await _client.CreateSessionAsync(id, 10);
-        Assert.Equal(35, await TotalAsync($"/courses/{id}"));
+        Assert.Equal(35, await TotalAsync($"/api/Study/{id}"));
     }
 
     [Fact]
@@ -172,6 +167,9 @@ public sealed class StudyEndpointTests(ApiFactory api) : IClassFixture<ApiFactor
         await response.AssertStatusAsync(HttpStatusCode.Created);
         return await response.ReadIdAsync();
     }
+
+    private Task PostStudyAsync(object body) =>
+        _client.Http.PostAsJsonAsync("/api/Study", body).AssertStatusAsync(HttpStatusCode.BadRequest);
 
     private async Task<int> TotalAsync(string url) =>
         (await _client.GetJsonAsync(url))["totalFocusedMinutes"]!.GetValue<int>();

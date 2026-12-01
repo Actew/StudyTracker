@@ -24,7 +24,6 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IStudyService, StudyService>();
-builder.Services.AddScoped<CourseService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IStudySessionService, StudySessionService>();
 builder.Services.AddScoped<IAuthService, AuthService>();

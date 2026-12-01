@@ -28,7 +28,7 @@ assert.equal(result.headers['X-CSRF-TOKEN'],'test-only-csrf');
 assert.equal(calls,1);
 await run({url:'https://other.example/api/Auth/login',method:'POST',headers:{}});
 await run({url:'https://localhost:7058/api/Auth/csrf',method:'GET',headers:{}});
-await run({url:'https://localhost:7058/courses',method:'POST',headers:{}});
+await run({url:'https://localhost:7058/api/Study',method:'POST',headers:{}});
 assert.equal(calls,1);
 globalThis.fetch=async()=>({ok:false});
 await assert.rejects(()=>run(request),/CSRF/);
