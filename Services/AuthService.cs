@@ -191,20 +191,6 @@ public class AuthService : IAuthService
     private string GenerateJwtToken(
         User user,
         DateTime expiresAt)
-    //Claim = Token'ın içinde bulunan, sunucunun doğruladığı kullanıcı bilgisi.
-    //Claim'ler kullanıcının yazdığı bilgiler değildir.
-
-    //Sunucu doğruladıktan sonra sunucu tarafından token'ın içine yazılırlar.
-
-    //Bu yüzden claim'lere güvenebiliriz.
-
-    //Kullanıcı bilgilerini (Claims) hazırlıyoruz.
-
-    //Kimin ürettiğini (Issuer) belirtiyoruz.
-    //Kimin kullanacağını (Audience) belirtiyoruz.
-    //Ne zaman biteceğini (Expires) belirtiyoruz.
-    //Gizli anahtar (Secret Key) ile imzalıyoruz.
-    //En sonunda bunu istemcinin taşıyabileceği tek bir string haline getiriyoruz.
     {
         var claims = new List<Claim>
         {
