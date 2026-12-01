@@ -18,7 +18,7 @@ var jwtKey = builder.Configuration["Jwt:Key"];
 if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
     throw new InvalidOperationException("Jwt:Key en az 32 UTF-8 bayt olmalı; User Secrets veya ortam değişkeniyle ayarlayın.");
 
-// Controller yapılarını dependency injection sistemine ekler.
+// No views are used; this also registers the antiforgery filters AuthController relies on.
 builder.Services.AddControllersWithViews();
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiErrors.Customize);
 
@@ -111,15 +111,10 @@ builder.Services.AddSwaggerGen(options =>
         options.SchemaFilter<ProblemDetailsSchemaFilter>();
     });
 
-
-
-
-
 builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
-// AppDbContext'i dependency injection sistemine ekler.
 var baseConnectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException(
         "ConnectionStrings:DefaultConnection yapılandırması bulunamadı.");
@@ -134,8 +129,6 @@ if (!string.IsNullOrWhiteSpace(databasePassword))
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionStringBuilder.ConnectionString));
-
-
 
 // Credentialed CORS uses explicit HTTPS origins; an empty production list denies cross-origin access.
 var frontendOrigins = builder.Configuration.GetSection("Frontend:AllowedOrigins").Get<string[]>()
@@ -168,20 +161,11 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.Path = "/";
 });
 
-
-// AddScoped: Her HTTP isteği için bir tane StudyService nesnesi oluşturur.
-// İstek boyunca aynı nesne kullanılır, istek bittiğinde yaşam süresi sona erer.
-// AddTransient: Her ihtiyaç olduğunda yeni nesne oluşturur.
-// AddSingleton: Uygulama boyunca tek bir nesne kullanır.
-// DbContext kullanan servislerde genellikle AddScoped tercih edilir.
-//Interface ekledik.
-
 var app = builder.Build();
 
 app.UseMiddleware<GlobalExceptionMiddleware>();
 app.UseStatusCodePages(context => ApiErrors.WriteStatusAsync(context.HttpContext));
 
-// Uygulama geliştirme ortamında çalışıyorsa Swagger arayüzünü etkinleştirir.
 if (app.Environment.IsDevelopment())
 {
     app.MapGet("/swagger/csrf.js", (HttpContext context) =>
@@ -212,7 +196,6 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-
 app.UseRouting();
 app.UseCors("FrontendPolicy");
 app.Use(async (context, next) =>
@@ -222,7 +205,6 @@ app.Use(async (context, next) =>
     await next(context);
 });
 
-// HTTP isteklerini HTTPS'e yönlendirir.
 app.UseHttpsRedirection();
 
 app.UseRateLimiter();
@@ -230,10 +212,6 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-
-
-
-// Controller endpoint'lerini uygulamaya bağlar.
 app.MapGet("/health", async (HttpContext context, AppDbContext db, ILoggerFactory loggers, CancellationToken ct) =>
 {
     try
