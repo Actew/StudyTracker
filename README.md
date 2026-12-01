@@ -32,11 +32,11 @@ certificate (`dotnet dev-certs https --trust`). No credentials are committed.
 docker compose up -d db
 ```
 
-2. Configure the secrets and apply the migrations:
+2. Set the two secrets and apply the migrations. The default connection in `appsettings.json`
+   already points at the Docker database:
 
 ```powershell
 dotnet tool restore
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=55433;Database=study_tracker_db;Username=studytracker"
 dotnet user-secrets set "Database:Password" "<the-password-you-put-in-.env>"
 $jwtKey = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
 dotnet user-secrets set "Jwt:Key" "$jwtKey"
@@ -169,7 +169,7 @@ See [verification and CI](docs/verification.md) for details.
 
 ## Troubleshooting
 
-- **Connection refused / 5433:** start the intended PostgreSQL instance and check host/port.
+- **Connection refused:** start the intended PostgreSQL instance and check the host and port.
   Opening pgAdmin alone does not start PostgreSQL.
 - **Password authentication failed:** use the database role password; configure `Database:Password`.
 - **Auth POST returns 400:** inspect CSRF header and cookies. Swagger configuration is served without caching and its script URL changes with each build; hard-refresh once if upgrading from an older version.
