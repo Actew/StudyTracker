@@ -94,6 +94,7 @@ Swagger's Authorize token is not automatically replaced after refresh.
 | `/api/StudySession` | GET / POST | List / create study sessions |
 | `/api/StudySession/{id}` | GET / DELETE | Read or delete a study session |
 | `/api/Category` | GET / POST | List / create categories |
+| `/api/Category/{id}` | GET / PUT / DELETE | Details, update or delete a category |
 | `/api/Auth/csrf` | GET | Obtain a CSRF request token |
 | `/api/Auth/register`, `/api/Auth/login` | POST | Register / sign in |
 | `/api/Auth/refresh`, `/api/Auth/revoke` | POST | Renew / end a session |
