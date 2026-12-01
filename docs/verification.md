@@ -1,80 +1,63 @@
-# Frontend öncesi doğrulama ve GitHub otomasyonu
+# Verification and CI
 
-## Tek komutla kontrol
+## One command
 
-.NET 10 SDK, Node.js 22+ ve PostgreSQL 18 gerekir. Test sunucusundaki rolün
-veritabanı oluşturma izni olmalıdır. Bağlantı bilgisini ortam değişkeniyle verin;
-şifreyi kaynak koda yazmayın. Yerel API/debugger çalışıyorsa derlemeden önce durdurun.
+You need the .NET 10 SDK, Node.js 22+ and PostgreSQL 18. The test role must be allowed to
+create databases. Pass the connection through an environment variable and never commit the
+password. Stop a running API or debugger before building.
 
 ```powershell
 $env:STUDYTRACKER_TEST_CONNECTION = 'Host=localhost;Port=5433;Database=postgres;Username=<test-role>;Password=<local-password>'
 ./scripts/verify.ps1
 ```
 
-Script `Release` yapılandırmasında bütün çözümü derler. `-Configuration Debug`
-seçeneği de vardır. Aynı script hem Windows'ta yerel olarak hem GitHub'ın Linux
-çalıştırıcısında kullanılır. İlk başarısız komutta durur ve CI başarısız olur.
+The script builds the whole solution in `Release` (`-Configuration Debug` is also available).
+The same script runs locally on Windows and on GitHub's Linux runner, and stops at the first
+failing command.
 
-Sırasıyla yerel EF aracını ve bağımlılıkları yükler, girintileri/namespace stilini/
-kullanılmayan using ifadelerini kontrol eder, uyarıları hata sayarak derler,
-migration–model uyumunu kontrol eder, Swagger JavaScript kontrolünü ve
-`dotnet test` ile xUnit testlerini çalıştırır.
+In order, it restores the local EF tool and packages, checks indentation, namespace style and
+unused usings, builds with warnings as errors, checks that migrations match the model, runs
+the Swagger JavaScript check and runs the xUnit tests with `dotnet test`.
 
-Yalnızca testleri çalıştırmak için:
+To run only the tests:
 
 ```powershell
 dotnet test --solution StudyTracker.API.slnx
 dotnet test --project tests/StudyTracker.API.Tests --filter-class "*AuthEndpointTests"
 ```
 
-## Testlerin kapsamı
+## Test coverage
 
-Testler `tests/StudyTracker.API.Tests` projesindedir.
+The tests live in `tests/StudyTracker.API.Tests`.
 
-| Klasör | Kontrol edilen davranış |
+| Folder | What is covered |
 | --- | --- |
-| `Api` | `WebApplicationFactory` ile bellekte çalışan API: kayıt → giriş → yenileme → çıkış, CSRF/cookie/CORS, giriş hız sınırı; kategori, Study ve oturum uçları; arşiv → geri yükleme; kullanıcı ayrımı; birlikte filtreleme/sıralama/sayfalama; istatistik ve saat dilimi; ProblemDetails ve Swagger sözleşmeleri |
-| `Services` | Parola doğrulama, e-posta normalizasyonu, benzersizlik yarışı, paralel başarısız girişler, geçici kilit, RememberMe, refresh süresi; paralel refresh yarışı; arşiv kısıtları ve geçmiş istatistikler; eşzamanlı kategori silme/yazma yarışları; UTC, kullanıcı takvimi, gece yarısı/hafta/yıl sınırları, yaz saati, boş veri ve hedef oranı |
-| `Data` | Migration–model uyumu, arşiv, e-posta ve refresh token hash migration'larında verinin korunması, eski süre verisinde güvenli migration, geri alma/yeniden uygulama |
-| `Errors` | ProblemDetails, durum kodları, log seviyeleri, iptal ve başlamış cevap davranışları; veritabanı gerektirmez |
+| `Api` | The API running in memory with `WebApplicationFactory`: register → login → refresh → logout, CSRF/cookies/CORS, login rate limit; category, study and session endpoints; archive → restore; user isolation; combined filtering, sorting and paging; statistics and time zones; ProblemDetails and Swagger contracts |
+| `Services` | Password checks, email normalization, registration races, parallel failed logins, lockout, RememberMe, refresh expiry, parallel refresh races; archive rules and historical statistics; concurrent category delete/write races; UTC, user calendars, midnight/week/year boundaries, DST, empty data and focus rate |
+| `Data` | Migrations match the model; archive, email and refresh token hash migrations keep data; the legacy duration migration is safe and can be rolled back and reapplied |
+| `Errors` | ProblemDetails, status codes, log levels, cancellation and already-started responses; no database needed |
 
-Veritabanı kullanan testler `studytracker_test_<GUID>` adlı **kendi veritabanlarını**
-oluşturur ve test bitince yalnızca onu siler. API testlerindeki test sunucusu da bu
-veritabanına bağlanır; bağlandığı veritabanı farklıysa test başlamadan durur.
-Mevcut uygulama veritabanına migration veya test verisi uygulanmaz.
+Database tests create **their own** `studytracker_test_<GUID>` database and drop only that one
+when they finish. The in-memory API connects to the same test database and refuses to start if
+it would connect anywhere else. No migration or test data ever touches the application database.
 
-Birleşik sorgu testleri büyük/küçük harf ve çevre boşlukları olan aramayı, kategori,
-tamamlanma ve arşiv filtrelerini; artan/azalan sıralamayı; aynı başlıktaki kayıtlar
-için ID ile kararlı sıralamayı; ilk/ikinci/boş sayfaları ve filtrelenmiş toplamları
-birlikte doğrular. Başka kullanıcının benzer kayıtları bu sorgulara girmez.
-
-## Kod düzeni
-
-DTO ve servislerde eksik namespace'ler tamamlanmıştır. Controller namespace'i
-`StudyTracker.API.Controllers` olarak birleştirilmiştir; HTTP yolları değişmez.
-Dosya kapsamlı namespace, dört boşluk girinti, dosya sonunda yeni satır ve
-kullanılmayan using temizliği `.editorconfig` ile korunur. Üretilmiş migration
-dosyalarının biçimi değiştirilmez. `AppDbContext` mevcut `Models` namespace'ini
-migration metadata'sıyla uyumluluk için korur.
-
-Korumalı controller'larda sınıf düzeyindeki `[Authorize]` korunur; aynı sınıfın
-metotlarındaki tekrarlı işaretler kaldırılır. Gerçek HTTP kullanıcı ayrımı ve
-kimlik doğrulama testleri erişim korumasının sürdüğünü doğrular.
+The combined query tests cover case-insensitive search with surrounding spaces, category,
+completion and archive filters, ascending and descending sorting, stable ordering by id for
+equal titles, first/second/empty pages and filtered totals. Another user's similar records
+never show up.
 
 ## GitHub Actions
 
-`.github/workflows/backend.yml` her push, pull request ve elle başlatmada çalışır.
-Linux üzerinde .NET 10 ve geçici PostgreSQL 18 servisi kullanır. Veritabanı
-parolası yalnızca o geçici servis içindir; geliştirici/üretim sırrı veya GitHub
-repository secret gerektirmez.
+`.github/workflows/backend.yml` runs on every push, pull request and manual start. It uses .NET 10
+and a temporary PostgreSQL 18 service on Linux. Its database password exists only for that
+temporary service; no developer or production secrets are needed.
 
-Workflow depoya yalnızca okuma izni alır. Kullanılan Actions sürümleri commit
-kimliğiyle sabitlenmiştir. Gönderim ve PR kontrolleri aynı doğrulama scriptini
-çalıştırır. Yeni commit, aynı dalda sürmekte olan eski kontrolü iptal eder.
+The workflow has read-only access to the repository and pins the actions it uses by commit.
+Pushes and pull requests run the same verification script, and a new commit cancels the
+running check for the same branch.
 
-Workflow test eder; uygulama dağıtmaz ve gerçek veritabanına migration uygulamaz.
-Bu kontrolün birleştirme için zorunlu olması ayrıca branch protection/ruleset
-ayarı gerektirir; workflow dosyası tek başına bu kuralı oluşturmaz.
+The workflow only tests; it does not deploy or run migrations against a real database. Making
+the check required for merging needs a branch protection rule or ruleset.
 
-Başvuru: [GitHub .NET derleme/test rehberi](https://docs.github.com/en/actions/tutorials/build-and-test-code/net),
-[ASP.NET Core entegrasyon testleri](https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests).
+References: [GitHub .NET build and test guide](https://docs.github.com/en/actions/tutorials/build-and-test-code/net),
+[ASP.NET Core integration tests](https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests).

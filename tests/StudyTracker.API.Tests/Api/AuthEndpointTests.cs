@@ -119,7 +119,7 @@ public sealed class AuthEndpointTests(ApiFactory api) : IClassFixture<ApiFactory
         using var response = await client.PostRegisterAsync(email.ToUpperInvariant());
 
         await response.AssertStatusAsync(HttpStatusCode.Conflict);
-        Assert.Contains("zaten kullanılıyor", await response.Content.ReadAsStringAsync());
+        Assert.Contains("already in use", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]

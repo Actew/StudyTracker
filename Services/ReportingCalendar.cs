@@ -23,7 +23,7 @@ public static class ReportingCalendar
 
     public static ReportingWindow Current(DateTimeOffset now, string id, ReportingPeriod period)
     {
-        if (!TryGetTimeZone(id, out var zone)) throw new ArgumentException("Geçerli bir IANA saat dilimi seçin.", nameof(id));
+        if (!TryGetTimeZone(id, out var zone)) throw new ArgumentException("Use a valid IANA time zone.", nameof(id));
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
         var start = period switch
         {
@@ -37,7 +37,7 @@ public static class ReportingCalendar
 
     public static ReportingWindow ForDates(DateOnly start, DateOnly endExclusive, TimeZoneInfo zone)
     {
-        if (start > endExclusive) throw new ArgumentException("Başlangıç tarihi bitişten sonra olamaz.");
+        if (start > endExclusive) throw new ArgumentException("The start date cannot be after the end date.");
         return new ReportingWindow(BoundaryUtc(start, zone), BoundaryUtc(endExclusive, zone), zone.Id);
     }
 
@@ -47,7 +47,7 @@ public static class ReportingCalendar
         // Some zones advance clocks at midnight. Start at the first valid local instant.
         for (var minutes = 0; zone.IsInvalidTime(local); minutes++)
         {
-            if (minutes >= 2880) throw new ArgumentException("Saat dilimi sınırı çözümlenemedi.");
+            if (minutes >= 2880) throw new ArgumentException("Could not resolve the time zone boundary.");
             local = local.AddMinutes(1);
         }
         // Repeated midnight: the earlier UTC occurrence includes the complete local day.

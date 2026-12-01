@@ -6,7 +6,7 @@ namespace StudyTracker.API.Validation;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
 public sealed class IanaTimeZoneAttribute : ValidationAttribute
 {
-    public IanaTimeZoneAttribute() => ErrorMessage = "Geçerli bir IANA saat dilimi girin (ör. Europe/Istanbul veya UTC).";
+    public IanaTimeZoneAttribute() => ErrorMessage = "Enter a valid IANA time zone, for example Europe/Istanbul or UTC.";
 
     public override bool IsValid(object? value) => value is null ||
         (value is string id && ReportingCalendar.TryGetTimeZone(id, out _));

@@ -42,7 +42,7 @@ public class StudyController : ControllerBase
         var study = await _studyService.GetStudyByIdAsync(id, userId);
 
         if (study == null)
-            return Problem(statusCode: 404, title: "Çalışma bulunamadı.");
+            return Problem(statusCode: 404, title: "Study not found.");
 
         return Ok(study);
     }
@@ -57,7 +57,7 @@ public class StudyController : ControllerBase
 
         if (study == null)
         {
-            ModelState.AddModelError(nameof(dto.CategoryId), "Geçerli bir kategori seçin.");
+            ModelState.AddModelError(nameof(dto.CategoryId), "Select a valid category.");
             return ValidationProblem(ModelState);
         }
 
@@ -78,10 +78,10 @@ public class StudyController : ControllerBase
         var result = await _studyService.UpdateStudyAsync(id, dto, userId);
 
         if (result == StudyUpdateResult.NotFound)
-            return Problem(statusCode: 404, title: "Çalışma bulunamadı.");
+            return Problem(statusCode: 404, title: "Study not found.");
         if (result == StudyUpdateResult.InvalidCategory)
         {
-            ModelState.AddModelError(nameof(dto.CategoryId), "Geçerli bir kategori seçin.");
+            ModelState.AddModelError(nameof(dto.CategoryId), "Select a valid category.");
             return ValidationProblem(ModelState);
         }
         return NoContent();
@@ -98,7 +98,7 @@ public class StudyController : ControllerBase
         var result = await _studyService.DeleteStudyAsync(id, userId);
 
         if (!result)
-            return Problem(statusCode: 404, title: "Çalışma bulunamadı.");
+            return Problem(statusCode: 404, title: "Study not found.");
 
         return NoContent();
     }
@@ -112,7 +112,7 @@ public class StudyController : ControllerBase
             id, _currentUserService.UserId);
 
         if (!restored)
-            return Problem(statusCode: 404, title: "Çalışma bulunamadı.");
+            return Problem(statusCode: 404, title: "Study not found.");
 
         return NoContent();
     }

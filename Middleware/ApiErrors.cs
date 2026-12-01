@@ -15,17 +15,17 @@ public static class ApiErrors
 
     public static string Title(int status) => status switch
     {
-        400 => "İstek doğrulanamadı.",
-        401 => "Oturum doğrulanamadı.",
-        403 => "Bu işlem için yetkiniz yok.",
-        404 => "Kaynak bulunamadı.",
-        405 => "HTTP metodu desteklenmiyor.",
-        409 => "İşlem mevcut durumla çakışıyor.",
-        413 => "İstek gövdesi çok büyük.",
-        415 => "İçerik türü desteklenmiyor.",
-        429 => "Çok fazla istek.",
-        503 => "Hizmet şu anda kullanılamıyor.",
-        _ => status >= 500 ? "Beklenmeyen bir hata oluştu." : "İstek tamamlanamadı."
+        400 => "The request is invalid.",
+        401 => "Authentication failed.",
+        403 => "You do not have permission to do this.",
+        404 => "Resource not found.",
+        405 => "HTTP method not allowed.",
+        409 => "The request conflicts with the current state.",
+        413 => "The request body is too large.",
+        415 => "Unsupported content type.",
+        429 => "Too many requests.",
+        503 => "The service is unavailable.",
+        _ => status >= 500 ? "An unexpected error occurred." : "The request could not be completed."
     };
 
     public static IResult Problem(HttpContext context, int statusCode, string? title = null, string? detail = null)
