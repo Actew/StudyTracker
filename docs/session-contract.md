@@ -120,7 +120,11 @@ cookie flags, JWT expiry, ProblemDetails responses, rotation, logout, account lo
 and 429 / Retry-After. `tests/swagger-interceptor.mjs` exercises
 Swagger's JSON loader and rejects stale/broken interceptor patterns.
 These are backend HTTP checks, not a completed cross-origin frontend browser E2E suite.
-Concurrent refresh-reuse protection and refresh-token hashing at rest remain separate hardening work.
+Refresh tokens are stored as SHA-256 hashes. Rotation locks the source token row
+and checks expiry/revocation after acquiring the lock, so one source issues at most
+one successor. Expiry remains absolute. The consumed token returns 401 if reused;
+full token-family revocation on replay remains a separate follow-up. See
+[the migration guide](refresh-token-hardening.md).
 
 References: [Microsoft CORS](https://learn.microsoft.com/en-us/aspnet/core/security/cors?view=aspnetcore-10.0),
 [MDN cookie behavior](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies).

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StudyTracker.API.DTOs;
@@ -23,12 +24,17 @@ public class StudySessionController : ControllerBase
 
     [HttpGet]
     [ProducesResponseType(typeof(IEnumerable<StudySessionDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IEnumerable<StudySessionDto>>> GetAllSessions()
+    public async Task<ActionResult<IEnumerable<StudySessionDto>>> GetAllSessions(
+        [FromQuery, Range(1, PaginationLimits.MaxPage)] int? page = null,
+        [FromQuery, Range(1, PaginationLimits.MaxPageSize)] int? pageSize = null,
+        CancellationToken ct = default)
     {
         var userId = _currentUserService.UserId;
 
         var sessions =
-            await _studySessionService.GetAllSessionsAsync(userId);
+            page.HasValue || pageSize.HasValue
+                ? await _studySessionService.GetPageAsync(userId, page ?? 1, pageSize ?? 20, ct)
+                : await _studySessionService.GetAllSessionsAsync(userId);
 
         return Ok(sessions);
     }

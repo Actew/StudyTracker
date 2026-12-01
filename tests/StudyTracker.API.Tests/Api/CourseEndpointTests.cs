@@ -32,13 +32,62 @@ public sealed class CourseEndpointTests(ApiFactory api) : IClassFixture<ApiFacto
         Assert.Single((await client.Http.GetFromJsonAsync<JsonArray>("/courses"))!);
     }
 
-    [Fact]
-    public async Task List_RejectsInvalidPage()
+    [Theory]
+    [InlineData("/courses?page=0")]
+    [InlineData("/courses?page=2147483647&pageSize=100")]
+    [InlineData("/api/Study?pageNumber=2147483647&pageSize=50")]
+    [InlineData("/api/StudySession?page=0")]
+    public async Task List_RejectsInvalidPage(string path)
     {
         using var client = await api.CreateUserClientAsync();
 
-        await client.Http.GetAsync("/courses?page=0").AssertStatusAsync(HttpStatusCode.BadRequest);
+        await client.Http.GetAsync(path).AssertStatusAsync(HttpStatusCode.BadRequest);
     }
+
+    [Fact]
+    public async Task UpdateArchiveAndRestore_UseCourseRoutes()
+    {
+        using var client = await api.CreateUserClientAsync();
+        var categoryId = await client.CreateCategoryAsync();
+        var id = await client.CreateCourseAsync(categoryId);
+        await client.CreateSessionAsync(id, 5);
+
+        await client.Http.PutAsJsonAsync($"/courses/{id}", new { title = "Updated", categoryId, targetMinutes = 90, isCompleted = true })
+            .AssertStatusAsync(HttpStatusCode.NoContent);
+        Assert.True((await client.GetJsonAsync($"/courses/{id}"))["isCompleted"]!.GetValue<bool>());
+        Assert.True((await client.GetJsonAsync($"/api/Study/{id}"))["isCompleted"]!.GetValue<bool>());
+
+        await client.Http.DeleteAsync($"/courses/{id}").AssertStatusAsync(HttpStatusCode.NoContent);
+        await client.Http.GetAsync($"/courses/{id}").AssertStatusAsync(HttpStatusCode.NotFound);
+
+        await client.Http.PostAsync($"/courses/{id}/restore", null).AssertStatusAsync(HttpStatusCode.NoContent);
+        Assert.Equal(5, (await client.GetJsonAsync($"/courses/{id}"))["totalFocusedMinutes"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task SessionLists_AreBoundedAndShareOrder()
+    {
+        using var client = await api.CreateUserClientAsync();
+        var courseId = await client.CreateCourseAsync(await client.CreateCategoryAsync());
+        var deleted = await client.CreateSessionAsync(courseId, 1);
+        await client.Http.DeleteAsync($"/study-sessions/{deleted}").AssertStatusAsync(HttpStatusCode.NoContent);
+        for (var i = 0; i < 22; i++)
+            await client.CreateSessionAsync(courseId, 1);
+
+        var page = await SessionIdsAsync(client, "/study-sessions?page=1&pageSize=10");
+        var legacyPage = await SessionIdsAsync(client, "/api/StudySession?page=1&pageSize=10");
+        var legacyPageTwo = await SessionIdsAsync(client, "/api/StudySession?page=2&pageSize=10");
+        var legacyAll = await SessionIdsAsync(client, "/api/StudySession");
+
+        Assert.Equal(10, page.Length);
+        Assert.Equal(page, legacyPage);
+        Assert.Equal(10, legacyPageTwo.Length);
+        Assert.Empty(legacyPage.Intersect(legacyPageTwo));
+        Assert.Equal(22, legacyAll.Length);
+    }
+
+    private static async Task<int[]> SessionIdsAsync(ApiClient client, string url) =>
+        (await client.Http.GetFromJsonAsync<JsonArray>(url))!.Select(s => s!["id"]!.GetValue<int>()).ToArray();
 
     [Theory]
     [InlineData(0)]

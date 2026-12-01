@@ -17,7 +17,8 @@ public class StudyService : IStudyService
 
     public async Task<StudyDto?> GetStudyByIdAsync(
         int id,
-        int userId)
+        int userId,
+        CancellationToken ct = default)
     {
         var query = _context.Studies
             .AsNoTracking()
@@ -27,7 +28,7 @@ public class StudyService : IStudyService
                 !study.IsArchived);
 
         return await ProjectToStudyDto(query)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(ct);
     }
 
     public async Task<PagedResult<StudyDto>> GetAllStudiesAsync(
@@ -46,7 +47,7 @@ public class StudyService : IStudyService
         query = ApplySorting(query, queryParams);
 
         var pagedQuery = query
-            .Skip((queryParams.PageNumber - 1) * queryParams.PageSize)
+            .Skip(PaginationLimits.Offset(queryParams.PageNumber, queryParams.PageSize))
             .Take(queryParams.PageSize);
 
         var items = await ProjectToStudyDto(pagedQuery)
@@ -161,12 +162,13 @@ public class StudyService : IStudyService
 
     public async Task<StudyDto?> CreateStudyAsync(
         CreateStudyDto dto,
-        int userId)
+        int userId,
+        CancellationToken ct = default)
     {
         var categoryExists = await _context.Categories
             .AnyAsync(c =>
                 c.Id == dto.CategoryId &&
-                c.UserId == userId);
+                c.UserId == userId, ct);
 
         if (!categoryExists)
         {
@@ -185,14 +187,14 @@ public class StudyService : IStudyService
         };
 
         _context.Studies.Add(study);
-        try { await _context.SaveChangesAsync(); }
+        try { await _context.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (CategoryConstraint.IsReferenceViolation(ex))
         {
             _context.Entry(study).State = EntityState.Detached;
             return null;
         }
 
-        return await GetStudyByIdAsync(study.Id, userId);
+        return await GetStudyByIdAsync(study.Id, userId, ct);
     }
 
     public async Task<StudyUpdateResult> UpdateStudyAsync(

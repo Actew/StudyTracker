@@ -51,7 +51,7 @@ public class AuthService : IAuthService
 
         _context.Users.Add(user);
 
-        var refreshToken = CreateRefreshToken(user);
+        var (refreshToken, refreshTokenValue) = CreateRefreshToken(user);
         _context.RefreshTokens.Add(refreshToken);
 
         try
@@ -69,7 +69,7 @@ public class AuthService : IAuthService
         }
 
         var response = CreateAuthResponse(user);
-        response.RefreshToken = refreshToken.Token;
+        response.RefreshToken = refreshTokenValue;
 
         response.RefreshTokenExpiresAt = refreshToken.ExpiresAt;
 
@@ -139,11 +139,11 @@ public class AuthService : IAuthService
 
         }
 
-        var refreshToken = CreateRefreshToken(user, dto.RememberMe);
+        var (refreshToken, refreshTokenValue) = CreateRefreshToken(user, dto.RememberMe);
         _context.RefreshTokens.Add(refreshToken);
 
         var response = CreateAuthResponse(user);
-        response.RefreshToken = refreshToken.Token;
+        response.RefreshToken = refreshTokenValue;
 
         response.RefreshTokenExpiresAt = refreshToken.ExpiresAt;
 
@@ -236,79 +236,64 @@ public class AuthService : IAuthService
         return Convert.ToBase64String(randomBytes);
     }
 
+    private static string HashRefreshToken(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
     public async Task<AuthResponseDto?> RefreshTokenAsync(RefreshTokenRequestDto dto)
-
     {
-        var existingRefreshToken = await _context.RefreshTokens
-            .Include(rt => rt.User)
-            .FirstOrDefaultAsync(rt => rt.Token == dto.RefreshToken);
+        if (string.IsNullOrWhiteSpace(dto.RefreshToken)) return null;
+        var hash = HashRefreshToken(dto.RefreshToken);
+        await using var transaction = await _context.Database.BeginTransactionAsync();
 
+        // Lock the persisted token before checking it. A second API instance must
+        // wait, then observe RevokedAt instead of issuing another successor.
+        var existing = await _context.RefreshTokens.FromSqlInterpolated($"""
+            SELECT * FROM "RefreshTokens" WHERE "TokenHash" = {hash} FOR UPDATE
+            """).SingleOrDefaultAsync();
         var now = DateTime.UtcNow;
-
-        if (existingRefreshToken == null ||
-            existingRefreshToken.ExpiresAt <= now)
+        if (existing is null || existing.RevokedAt is not null || existing.ExpiresAt <= now)
             return null;
 
-        if (existingRefreshToken.RevokedAt != null)
+        var user = await _context.Users.SingleAsync(u => u.Id == existing.UserId);
+        var response = CreateAuthResponse(user);
+        var value = GenerateRefreshToken();
+        existing.RevokedAt = now;
+        _context.RefreshTokens.Add(new RefreshToken
         {
-            return null;
-        }
-
-        existingRefreshToken.RevokedAt = now;
-
-        var newRefreshTokenValue = GenerateRefreshToken();
-
-        var newRefreshToken = new RefreshToken
-        {
-            Token = newRefreshTokenValue,
-            UserId = existingRefreshToken.UserId,
+            TokenHash = HashRefreshToken(value),
+            UserId = existing.UserId,
             CreatedAt = now,
-            ExpiresAt = existingRefreshToken.ExpiresAt
-        };
-
-        _context.RefreshTokens.Add(newRefreshToken);
-
+            ExpiresAt = existing.ExpiresAt
+        });
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
-        var response = CreateAuthResponse(existingRefreshToken.User);
-        response.RefreshTokenExpiresAt = newRefreshToken.ExpiresAt;
-
-        response.RefreshToken = newRefreshTokenValue;
-
+        response.RefreshToken = value;
+        response.RefreshTokenExpiresAt = existing.ExpiresAt;
         return response;
     }
 
-    private RefreshToken CreateRefreshToken(
-        User user,
-        bool rememberMe = false)
+    private (RefreshToken Entity, string Value) CreateRefreshToken(User user, bool rememberMe = false)
     {
         var now = DateTime.UtcNow;
-        var lifetimeDays = rememberMe ? 30 : 1;
-
-        return new RefreshToken
+        var value = GenerateRefreshToken();
+        return (new RefreshToken
         {
-            Token = GenerateRefreshToken(),
+            TokenHash = HashRefreshToken(value),
             User = user,
             CreatedAt = now,
-            ExpiresAt = now.AddDays(lifetimeDays)
-        };
+            ExpiresAt = now.AddDays(rememberMe ? 30 : 1)
+        }, value);
     }
 
     public async Task<bool> RevokeTokenAsync(RevokeTokenRequestDto dto)
     {
-        var refreshToken = await _context.RefreshTokens
-            .FirstOrDefaultAsync(rt => rt.Token == dto.RefreshToken);
-
-        if (refreshToken == null)
-            return false;
-
-        if (refreshToken.RevokedAt != null)
-            return false;
-
-        refreshToken.RevokedAt = DateTime.UtcNow;
-
-        await _context.SaveChangesAsync();
-
-        return true;
+        if (string.IsNullOrWhiteSpace(dto.RefreshToken)) return false;
+        var hash = HashRefreshToken(dto.RefreshToken);
+        // Conditional UPDATE is atomic and cooperates with the rotation row lock.
+        var changed = await _context.RefreshTokens
+            .Where(t => t.TokenHash == hash && t.RevokedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.RevokedAt, DateTime.UtcNow));
+        return changed == 1;
     }
 }

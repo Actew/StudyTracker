@@ -63,6 +63,11 @@ public sealed class OwnershipTests(ApiFactory api) : IClassFixture<ApiFactory>, 
         await _other.Http.DeleteAsync($"/api/Study/{_courseId}").AssertStatusAsync(HttpStatusCode.NotFound);
         await _other.Http.PostAsync($"/api/Study/{_archivedId}/restore", null).AssertStatusAsync(HttpStatusCode.NotFound);
         await _other.Http.DeleteAsync($"/api/StudySession/{_sessionId}").AssertStatusAsync(HttpStatusCode.NotFound);
+        await _other.Http.PutAsJsonAsync($"/courses/{_courseId}", new { title = "Changed", categoryId = _categoryId, targetMinutes = 60 })
+            .AssertStatusAsync(HttpStatusCode.NotFound);
+        await _other.Http.DeleteAsync($"/courses/{_courseId}").AssertStatusAsync(HttpStatusCode.NotFound);
+        await _other.Http.PostAsync($"/courses/{_archivedId}/restore", null).AssertStatusAsync(HttpStatusCode.NotFound);
+        await _other.Http.DeleteAsync($"/study-sessions/{_sessionId}").AssertStatusAsync(HttpStatusCode.NotFound);
     }
 
     [Fact]

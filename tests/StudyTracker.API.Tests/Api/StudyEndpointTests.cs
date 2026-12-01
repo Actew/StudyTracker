@@ -66,6 +66,19 @@ public sealed class StudyEndpointTests(ApiFactory api) : IClassFixture<ApiFactor
     }
 
     [Fact]
+    public async Task Update_KeepsTextAsSent()
+    {
+        var id = await CreateStudyAsync("Study");
+
+        await _client.Http.PutAsJsonAsync($"/api/Study/{id}", new { title = "  Renamed  ", description = "  Notes  ", categoryId = _categoryId, targetMinutes = 90 })
+            .AssertStatusAsync(HttpStatusCode.NoContent);
+
+        var study = await _client.GetJsonAsync($"/api/Study/{id}");
+        Assert.Equal("  Renamed  ", study["title"]!.GetValue<string>());
+        Assert.Equal("  Notes  ", study["description"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Update_WithInvalidCategory_Returns400()
     {
         var id = await CreateStudyAsync("Original");

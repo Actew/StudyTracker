@@ -6,6 +6,9 @@ public interface IStudySessionService
 {
     Task<IEnumerable<StudySessionDto>> GetAllSessionsAsync(int userId);
 
+    Task<IEnumerable<StudySessionDto>> GetPageAsync(
+        int userId, int page, int pageSize, CancellationToken ct = default);
+
     Task<StudySessionDto?> GetSessionByIdAsync(int id, int userId);
 
     Task<StudySessionDto?> CreateSessionAsync(
