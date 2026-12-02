@@ -28,7 +28,7 @@ export default function LoginPage() {
   return (
     <AuthLayout title="Sign in">
       <form
-        className="space-y-4"
+        className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault()
           void submit()
@@ -47,17 +47,17 @@ export default function LoginPage() {
             required
           />
         </Field>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
+        <label className="flex items-center gap-3 text-base text-zinc-950">
+          <input type="checkbox" className="size-4" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
           Remember me for 30 days
         </label>
         <Button type="submit" disabled={busy} className="w-full">
           Sign in
         </Button>
       </form>
-      <p className="mt-6 text-sm text-ink-soft">
+      <p className="mt-8 text-base text-zinc-600">
         No account?{' '}
-        <Link to="/register" className="font-semibold underline decoration-marker decoration-2 underline-offset-4">
+        <Link to="/register" className="font-semibold text-indigo-600 hover:text-indigo-500">
           Create one
         </Link>
       </p>

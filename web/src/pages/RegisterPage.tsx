@@ -36,7 +36,7 @@ export default function RegisterPage() {
   return (
     <AuthLayout title="Create an account">
       <form
-        className="space-y-4"
+        className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault()
           void submit()
@@ -84,9 +84,9 @@ export default function RegisterPage() {
           Create account
         </Button>
       </form>
-      <p className="mt-6 text-sm text-ink-soft">
+      <p className="mt-8 text-base text-zinc-600">
         Already have an account?{' '}
-        <Link to="/login" className="font-semibold underline decoration-marker decoration-2 underline-offset-4">
+        <Link to="/login" className="font-semibold text-indigo-600 hover:text-indigo-500">
           Sign in
         </Link>
       </p>
