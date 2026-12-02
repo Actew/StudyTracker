@@ -1,7 +1,7 @@
 # Browser session contract
 
 This contract describes the supported same-site HTTPS frontend and API deployment.
-The backend settings and HTTP checks are implemented; a frontend application is not included yet.
+The React app in `web/` follows it.
 
 ## Tokens and cookies
 
@@ -26,7 +26,8 @@ its cookie is deleted; an already issued access token remains valid until its ow
 
 Development API: `https://localhost:7058`.
 Allowed development frontend: **`https://localhost:5173`**.
-Configure the future frontend dev server for HTTPS using a trusted localhost certificate.
+The React dev server does not call the API cross-origin: Vite proxies `/api`, so the browser
+talks to one origin and CORS is not involved.
 `http://localhost:5173` is intentionally not allowed: a different scheme is cross-site for cookies.
 Swagger itself is served from the API origin and requires no cross-origin exception.
 
