@@ -32,7 +32,10 @@ try {
     Invoke-Checked -Executable dotnet -Arguments @('ef', 'migrations', 'has-pending-model-changes', '--configuration', $Configuration, '--no-build', '--project', 'StudyTracker.API.csproj')
     Invoke-Checked -Executable node -Arguments @('tests/swagger-interceptor.mjs')
     Invoke-Checked -Executable dotnet -Arguments @('test', '--solution', 'StudyTracker.API.slnx', '--configuration', $Configuration, '--no-build')
-    Write-Host 'PASS: formatting, build, migration/model alignment and tests.'
+    Invoke-Checked -Executable npm -Arguments @('ci', '--prefix', 'web', '--no-audit', '--no-fund')
+    Invoke-Checked -Executable npm -Arguments @('run', 'lint', '--prefix', 'web', '--', '--max-warnings', '0')
+    Invoke-Checked -Executable npm -Arguments @('run', 'build', '--prefix', 'web')
+    Write-Host 'PASS: formatting, build, migration/model alignment, tests and frontend.'
 }
 finally {
     $env:Jwt__Key = $previousJwtKey
