@@ -17,7 +17,7 @@ failing command.
 
 In order, it restores the local EF tool and packages, checks indentation, namespace style and
 unused usings, builds with warnings as errors, checks that migrations match the model, runs
-the Swagger JavaScript check and runs the xUnit tests with `dotnet test`.
+the Swagger JavaScript check, runs the xUnit tests with `dotnet test`, then lints and builds the frontend.
 
 To run only the tests:
 
