@@ -1,11 +1,11 @@
-# StudyTracker API
+# StudyTracker
 
 [![Backend checks](https://github.com/Actew/StudyTracker/actions/workflows/backend.yml/badge.svg?branch=master)](https://github.com/Actew/StudyTracker/actions/workflows/backend.yml)
 
-REST API for tracking study time. Users group their studies into categories, log focused
-study sessions and get daily, weekly and per-category reports.
+Study time tracker with an ASP.NET Core REST API and a React frontend. Users group their studies
+into categories, log focused study sessions and get daily, weekly and per-category reports.
 
-Backend only: there is no frontend or hosted demo yet.
+There is no hosted demo yet; run it locally as described below.
 
 ## Highlights
 
@@ -14,11 +14,12 @@ Backend only: there is no frontend or hosted demo yet.
 - Every query is scoped to the signed-in user
 - Search, filtering, sorting and pagination; reports follow the user's time zone, including DST changes
 - Errors are returned as ProblemDetails and documented in Swagger
+- React + TypeScript frontend: sign-in, dashboard, studies with search and filters, categories
 - Integration tests with xUnit, `WebApplicationFactory` and a real PostgreSQL database, run in GitHub Actions on every push
 
 ## Tech stack
 
-.NET 10 · ASP.NET Core · EF Core · PostgreSQL 18 · xUnit · Swagger · Docker Compose · GitHub Actions
+.NET 10 · ASP.NET Core · EF Core · PostgreSQL 18 · React · TypeScript · Vite · Tailwind CSS · xUnit · Swagger · Docker Compose · GitHub Actions
 
 ## Run locally
 
@@ -169,7 +170,7 @@ dotnet test --solution StudyTracker.API.slnx
 
 The full local and GitHub check uses one script (it also needs Node.js 22+). It checks formatting,
 builds with warnings as errors, verifies migration/model alignment, runs the Swagger interceptor
-check and the tests:
+check and the tests, then lints and builds the frontend:
 
 ```powershell
 ./scripts/verify.ps1
