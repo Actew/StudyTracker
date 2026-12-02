@@ -1,49 +1,122 @@
+import { ArrowRightStartOnRectangleIcon, Bars3Icon, XMarkIcon } from '@heroicons/react/20/solid'
+import { BookOpenIcon, HomeIcon, TagIcon } from '@heroicons/react/24/outline'
+import { useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from 'react-router'
 import AuthProvider from './AuthProvider'
 import { useAuth } from './auth'
-import { Button } from './components'
+import { Logo } from './components'
 import CategoriesPage from './pages/CategoriesPage'
 import DashboardPage from './pages/DashboardPage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import StudiesPage from './pages/StudiesPage'
 
-function navClass({ isActive }: { isActive: boolean }) {
-  return `text-sm font-semibold underline-offset-[6px] ${
-    isActive ? 'underline decoration-marker decoration-4' : 'text-ink-soft hover:text-ink'
-  }`
+const navigation = [
+  { to: '/', label: 'Dashboard', icon: HomeIcon },
+  { to: '/studies', label: 'Studies', icon: BookOpenIcon },
+  { to: '/categories', label: 'Categories', icon: TagIcon },
+]
+
+function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const { user, logout } = useAuth()
+
+  return (
+    <nav className="flex h-full flex-col p-4">
+      <div className="px-2 py-1">
+        <Logo />
+      </div>
+      <div className="mt-8 flex flex-col gap-1">
+        {navigation.map(({ to, label, icon: Icon }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={to === '/'}
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              `flex items-center gap-3 rounded-lg px-3 py-2.5 text-base font-medium ${
+                isActive ? 'bg-zinc-950/5 text-zinc-950' : 'text-zinc-600 hover:bg-zinc-950/5 hover:text-zinc-950'
+              }`
+            }
+          >
+            <Icon className="size-6 shrink-0 text-zinc-500" />
+            {label}
+          </NavLink>
+        ))}
+      </div>
+      <div className="mt-auto border-t border-zinc-950/5 pt-4">
+        <div className="flex items-center gap-3 px-2">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-base font-semibold text-indigo-700">
+            {user?.firstName.charAt(0)}
+            {user?.lastName.charAt(0)}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-base font-medium text-zinc-950">
+              {user?.firstName} {user?.lastName}
+            </span>
+            <span className="block truncate text-sm text-zinc-500">{user?.email}</span>
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-base font-medium text-zinc-600 hover:bg-zinc-950/5 hover:text-zinc-950"
+        >
+          <ArrowRightStartOnRectangleIcon className="size-5 text-zinc-500" />
+          Sign out
+        </button>
+      </div>
+    </nav>
+  )
 }
 
 function Layout() {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
+  const [menuOpen, setMenuOpen] = useState(false)
   if (!user) return <Navigate to="/login" replace />
 
   return (
-    <>
-      <header className="border-b border-rule bg-white">
-        <nav className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-4">
-          <span className="font-serif text-[1.3125rem] font-semibold">StudyTracker</span>
-          <NavLink to="/" end className={navClass}>
-            Dashboard
-          </NavLink>
-          <NavLink to="/studies" className={navClass}>
-            Studies
-          </NavLink>
-          <NavLink to="/categories" className={navClass}>
-            Categories
-          </NavLink>
-          <div className="ml-auto flex items-center gap-4">
-            <span className="hidden text-sm text-ink-soft sm:inline">{user.firstName}</span>
-            <Button variant="secondary" onClick={() => void logout()}>
-              Sign out
-            </Button>
-          </div>
-        </nav>
+    <div className="min-h-svh">
+      <aside className="fixed inset-y-0 left-0 hidden w-72 lg:block">
+        <Sidebar />
+      </aside>
+
+      <header className="flex items-center gap-3 border-b border-zinc-950/5 px-4 py-3 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMenuOpen(true)}
+          className="-m-1 rounded-md p-1.5 text-zinc-700 hover:bg-zinc-950/5"
+          aria-label="Open navigation"
+        >
+          <Bars3Icon className="size-6" />
+        </button>
+        <Logo />
       </header>
-      <main className="mx-auto max-w-5xl px-6 py-10">
-        <Outlet />
-      </main>
-    </>
+
+      {menuOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="absolute inset-0 bg-zinc-950/25" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+          <div className="absolute inset-y-2 left-2 w-full max-w-80 rounded-xl bg-white shadow-lg ring-1 ring-zinc-950/10">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(false)}
+              className="absolute top-4 right-4 rounded-md p-1 text-zinc-500 hover:bg-zinc-950/5"
+              aria-label="Close navigation"
+            >
+              <XMarkIcon className="size-5" />
+            </button>
+            <Sidebar onNavigate={() => setMenuOpen(false)} />
+          </div>
+        </div>
+      )}
+
+      <div className="lg:pt-2 lg:pr-2 lg:pl-72">
+        <main className="min-h-[calc(100svh-0.5rem)] p-6 lg:rounded-xl lg:bg-white lg:p-10 lg:shadow-sm lg:ring-1 lg:ring-zinc-950/5">
+          <div className="mx-auto max-w-6xl">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    </div>
   )
 }
 
