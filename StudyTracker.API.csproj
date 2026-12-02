@@ -5,7 +5,7 @@
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<UserSecretsId>studytracker-api-local-development</UserSecretsId>
-		<DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
+		<DefaultItemExcludes>$(DefaultItemExcludes);tests/**;web/**</DefaultItemExcludes>
 	</PropertyGroup>
 
 	<ItemGroup>

@@ -52,6 +52,15 @@ dotnet run --launch-profile https
 `GET /health` returns 200 when PostgreSQL is reachable, otherwise 503. Migrations are not
 applied automatically at startup.
 
+4. Start the frontend in a second terminal (Node.js 22+) and open **http://localhost:5173**.
+   Vite forwards `/api` requests to the API, so the browser sees a single site:
+
+```powershell
+cd web
+npm install
+npm run dev
+```
+
 ## Try the API in Swagger
 
 1. `POST /api/Auth/register`: enter firstName, lastName, email, password and matching confirmPassword.
