@@ -1,5 +1,9 @@
 <Solution>
   <Project Path="StudyTracker.API.csproj" />
+  <Folder Name="/web/">
+    <File Path="web/package.json" />
+    <File Path="web/vite.config.ts" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/StudyTracker.API.Tests/StudyTracker.API.Tests.csproj" />
   </Folder>

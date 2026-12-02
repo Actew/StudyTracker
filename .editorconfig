@@ -16,7 +16,7 @@ dotnet_diagnostic.IDE0005.severity = warning
 dotnet_diagnostic.IDE0065.severity = warning
 dotnet_diagnostic.IDE0161.severity = warning
 
-[*.{json,yml,yaml,csproj,slnx}]
+[*.{json,yml,yaml,csproj,slnx,ts,tsx,js,css,html}]
 indent_size = 2
 
 [Migrations/**/*.cs]
