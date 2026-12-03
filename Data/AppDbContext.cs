@@ -18,6 +18,8 @@ public class AppDbContext : DbContext
 
     public DbSet<RefreshToken> RefreshTokens { get; set; }
 
+    public DbSet<HistoryEntry> History { get; set; } = null!;
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -50,6 +52,10 @@ public class AppDbContext : DbContext
             .HasForeignKey(ss => ss.UserId)
             .OnDelete(DeleteBehavior.NoAction);
 
+        // Deleted sessions stay in the trash until restored; lists and statistics skip them.
+        modelBuilder.Entity<StudySession>()
+            .HasQueryFilter(ss => ss.DeletedAt == null);
+
         modelBuilder.Entity<RefreshToken>()
             .HasOne(rt => rt.User)
             .WithMany(u => u.RefreshTokens)
@@ -68,6 +74,29 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<User>()
             .HasIndex(u => u.NormalizedEmail)
             .IsUnique();
+
+        modelBuilder.Entity<HistoryEntry>()
+            .HasOne(h => h.User)
+            .WithMany()
+            .HasForeignKey(h => h.UserId)
+            .OnDelete(DeleteBehavior.NoAction);
+
+        modelBuilder.Entity<HistoryEntry>()
+            .Property(h => h.Subject)
+            .HasConversion<string>()
+            .HasMaxLength(20);
+
+        modelBuilder.Entity<HistoryEntry>()
+            .Property(h => h.Action)
+            .HasConversion<string>()
+            .HasMaxLength(20);
+
+        modelBuilder.Entity<HistoryEntry>()
+            .Property(h => h.Title)
+            .HasMaxLength(100);
+
+        modelBuilder.Entity<HistoryEntry>()
+            .HasIndex(h => new { h.UserId, h.CreatedAt });
     }
 
 }

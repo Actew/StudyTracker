@@ -102,17 +102,21 @@ Swagger's Authorize token is not automatically replaced after refresh.
 | `/api/Study/{id}/restore` | POST | Restore an archived study |
 | `/api/Study/stats`, `/stats/today`, `/stats/week`, `/stats/categories` | GET | Reports |
 | `/api/StudySession` | GET / POST | List / create study sessions |
-| `/api/StudySession/{id}` | GET / DELETE | Read or delete a study session |
+| `/api/StudySession/{id}` | GET / DELETE | Read a study session or move it to the trash |
+| `/api/StudySession/deleted` | GET | List sessions in the trash, most recently deleted first |
+| `/api/StudySession/{id}/restore` | POST | Restore a session from the trash |
 | `/api/Category` | GET / POST | List / create categories |
 | `/api/Category/{id}` | GET / PUT / DELETE | Details, update or delete a category |
+| `/api/History` | GET | Changes to categories, studies and sessions, newest first; `?subject=Category\|Study\|Session` filters |
 | `/api/Auth/csrf` | GET | Obtain a CSRF request token |
 | `/api/Auth/register`, `/api/Auth/login` | POST | Register / sign in |
 | `/api/Auth/refresh`, `/api/Auth/revoke` | POST | Renew / end a session |
 | `/health` | GET | Database connectivity |
 
-`/api/Study` accepts `?pageNumber=1&pageSize=10` (page size 1–50) and `/api/StudySession`
-accepts `?page=1&pageSize=20` (page size 1–100); the page number is at most 1,000,000.
-DELETE archives a study and preserves its sessions.
+`/api/Study` accepts `?pageNumber=1&pageSize=10` (page size 1–50) and `/api/StudySession`,
+`/api/StudySession/deleted` and `/api/History` accept `?page=1&pageSize=20` (page size 1–100); the page number
+is at most 1,000,000. DELETE archives a study and preserves its sessions. Deleted sessions stay
+in the trash and do not count in totals or reports until restored.
 Titles are required (max 100 characters), descriptions max 500, target minutes and session
 minutes 1–1440. Category names max 50 and descriptions max 200.
 Invalid requests return 400; missing authentication 401; inaccessible resources 404;

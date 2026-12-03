@@ -166,6 +166,52 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   )
 }
 
+// For lists without a total count: Next is offered while a page comes back full.
+export function Pager({ page, hasNext, onChange }: { page: number; hasNext: boolean; onChange: (page: number) => void }) {
+  if (page === 1 && !hasNext) return null
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <p className="text-base text-zinc-600">Page {page}</p>
+      <div className="flex gap-3">
+        <Button variant="secondary" disabled={page <= 1} onClick={() => onChange(page - 1)}>
+          Previous
+        </Button>
+        <Button variant="secondary" disabled={!hasNext} onClick={() => onChange(page + 1)}>
+          Next
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export function ConfirmDialog({
+  title,
+  confirmLabel,
+  onConfirm,
+  onClose,
+  children,
+}: {
+  title: string
+  confirmLabel: string
+  onConfirm: () => void
+  onClose: () => void
+  children: ReactNode
+}) {
+  return (
+    <Modal title={title} onClose={onClose}>
+      <p className="text-base text-zinc-600">{children}</p>
+      <div className="mt-8 flex justify-end gap-3">
+        <Button variant="secondary" onClick={onClose} autoFocus>
+          Cancel
+        </Button>
+        <Button variant="danger" onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
 export function Logo() {
   return (
     <span className="flex items-center gap-2.5">

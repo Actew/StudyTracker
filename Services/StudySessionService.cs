@@ -68,6 +68,8 @@ public class StudySessionService : IStudySessionService
         };
 
         _context.StudySessions.Add(session);
+        _context.History.Add(HistoryEntry.Create(
+            userId, HistorySubject.Session, HistoryAction.Logged, study.Title, session.SessionDate, session.FocusedMinutes));
 
         await _context.SaveChangesAsync();
 
@@ -84,6 +86,7 @@ public class StudySessionService : IStudySessionService
     public async Task<bool> DeleteSessionAsync(int id, int userId)
     {
         var session = await _context.StudySessions
+            .Include(s => s.Study)
             .FirstOrDefaultAsync(
                 s => s.Id == id &&
                      s.UserId == userId);
@@ -91,7 +94,50 @@ public class StudySessionService : IStudySessionService
         if (session == null)
             return false;
 
-        _context.StudySessions.Remove(session);
+        // Moved to the trash rather than removed, so it can be restored.
+        session.DeletedAt = _timeProvider.GetUtcNow().UtcDateTime;
+        _context.History.Add(HistoryEntry.Create(
+            userId, HistorySubject.Session, HistoryAction.Deleted, session.Study.Title, session.DeletedAt.Value,
+            session.FocusedMinutes));
+
+        await _context.SaveChangesAsync();
+
+        return true;
+    }
+
+    public async Task<IEnumerable<DeletedStudySessionDto>> GetDeletedPageAsync(
+        int userId, int page, int pageSize, CancellationToken ct = default) =>
+        await _context.StudySessions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.UserId == userId && s.DeletedAt != null)
+            .OrderByDescending(s => s.DeletedAt).ThenByDescending(s => s.Id)
+            .Skip(PaginationLimits.Offset(page, pageSize)).Take(pageSize)
+            .Select(s => new DeletedStudySessionDto
+            {
+                Id = s.Id,
+                StudyId = s.StudyId,
+                StudyTitle = s.Study.Title,
+                FocusedMinutes = s.FocusedMinutes,
+                SessionDate = s.SessionDate,
+                DeletedAt = s.DeletedAt!.Value
+            })
+            .ToListAsync(ct);
+
+    public async Task<bool> RestoreSessionAsync(int id, int userId)
+    {
+        var session = await _context.StudySessions.IgnoreQueryFilters()
+            .Include(s => s.Study)
+            .FirstOrDefaultAsync(s => s.Id == id && s.UserId == userId);
+
+        if (session == null)
+            return false;
+
+        if (session.DeletedAt != null)
+        {
+            session.DeletedAt = null;
+            _context.History.Add(HistoryEntry.Create(
+                userId, HistorySubject.Session, HistoryAction.Restored, session.Study.Title,
+                _timeProvider.GetUtcNow().UtcDateTime, session.FocusedMinutes));
+        }
 
         await _context.SaveChangesAsync();
 

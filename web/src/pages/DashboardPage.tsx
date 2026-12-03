@@ -1,8 +1,9 @@
 import { TrashIcon } from '@heroicons/react/20/solid'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { errorMessage, get, send, useGet } from '../api'
 import { useAuth } from '../auth'
-import { ErrorMessage, PageHeader, Panel, ProgressBar } from '../components'
+import { ConfirmDialog, ErrorMessage, PageHeader, Panel, ProgressBar } from '../components'
 import { formatMinutes, timeZone } from '../format'
 import QuickLog from '../QuickLog'
 import type { CategoryStats, PagedResult, PeriodStats, Study, StudySession } from '../types'
@@ -100,6 +101,7 @@ export default function DashboardPage() {
   const [days, setDays] = useState<Day[]>()
   const [version, setVersion] = useState(0)
   const [error, setError] = useState('')
+  const [deleting, setDeleting] = useState<StudySession | null>(null)
 
   useEffect(() => {
     let ignore = false
@@ -185,7 +187,14 @@ export default function DashboardPage() {
           </ul>
         </Panel>
 
-        <Panel title="Recent sessions">
+        <Panel
+          title="Recent sessions"
+          actions={
+            <Link to="/deleted" className="text-base font-medium text-indigo-600 hover:text-indigo-500">
+              Deleted sessions
+            </Link>
+          }
+        >
           {sessions.data?.length === 0 && <p className="text-base text-zinc-500">No sessions logged yet.</p>}
           <ul className="divide-y divide-zinc-950/5">
             {sessions.data?.map((s) => (
@@ -199,7 +208,7 @@ export default function DashboardPage() {
                 <span className="text-base font-medium text-zinc-950 tabular-nums">{formatMinutes(s.focusedMinutes)}</span>
                 <button
                   type="button"
-                  onClick={() => void deleteSession(s.id)}
+                  onClick={() => setDeleting(s)}
                   className="rounded-md p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600"
                   aria-label={`Delete session for ${s.studyTitle}`}
                 >
@@ -210,6 +219,21 @@ export default function DashboardPage() {
           </ul>
         </Panel>
       </div>
+
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this session?"
+          confirmLabel="Delete session"
+          onClose={() => setDeleting(null)}
+          onConfirm={() => {
+            setDeleting(null)
+            void deleteSession(deleting.id)
+          }}
+        >
+          {formatMinutes(deleting.focusedMinutes)} of {deleting.studyTitle} will move to deleted sessions. You can restore
+          it from there.
+        </ConfirmDialog>
+      )}
     </div>
   )
 }
