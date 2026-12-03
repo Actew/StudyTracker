@@ -1,5 +1,5 @@
 import { ArrowRightStartOnRectangleIcon, Bars3Icon, XMarkIcon } from '@heroicons/react/20/solid'
-import { BookOpenIcon, HomeIcon, TagIcon } from '@heroicons/react/24/outline'
+import { BookOpenIcon, ClockIcon, HomeIcon, TagIcon, TrashIcon } from '@heroicons/react/24/outline'
 import { useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from 'react-router'
 import AuthProvider from './AuthProvider'
@@ -7,6 +7,8 @@ import { useAuth } from './auth'
 import { Logo } from './components'
 import CategoriesPage from './pages/CategoriesPage'
 import DashboardPage from './pages/DashboardPage'
+import DeletedPage from './pages/DeletedPage'
+import HistoryPage from './pages/HistoryPage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import StudiesPage from './pages/StudiesPage'
@@ -15,6 +17,8 @@ const navigation = [
   { to: '/', label: 'Dashboard', icon: HomeIcon },
   { to: '/studies', label: 'Studies', icon: BookOpenIcon },
   { to: '/categories', label: 'Categories', icon: TagIcon },
+  { to: '/history', label: 'History', icon: ClockIcon },
+  { to: '/deleted', label: 'Deleted', icon: TrashIcon },
 ]
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
@@ -131,6 +135,8 @@ export default function App() {
             <Route index element={<DashboardPage />} />
             <Route path="studies" element={<StudiesPage />} />
             <Route path="categories" element={<CategoriesPage />} />
+            <Route path="history" element={<HistoryPage />} />
+            <Route path="deleted" element={<DeletedPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

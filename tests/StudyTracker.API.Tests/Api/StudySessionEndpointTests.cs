@@ -71,6 +71,45 @@ public sealed class StudySessionEndpointTests(ApiFactory api) : IClassFixture<Ap
         Assert.DoesNotContain(deleted, firstPage);
     }
 
+    [Fact]
+    public async Task Delete_MovesSessionToTrash()
+    {
+        var id = await _client.CreateSessionAsync(_studyId, 25);
+
+        await _client.Http.DeleteAsync($"/api/StudySession/{id}").AssertStatusAsync(HttpStatusCode.NoContent);
+
+        await _client.Http.GetAsync($"/api/StudySession/{id}").AssertStatusAsync(HttpStatusCode.NotFound);
+        await _client.Http.DeleteAsync($"/api/StudySession/{id}").AssertStatusAsync(HttpStatusCode.NotFound);
+        Assert.Empty(await SessionIdsAsync("/api/StudySession"));
+        Assert.Equal(0, (await _client.GetJsonAsync($"/api/Study/{_studyId}"))["totalFocusedMinutes"]!.GetValue<int>());
+        Assert.Equal(0, (await _client.GetJsonAsync("/api/Study/stats"))["totalFocusedMinutes"]!.GetValue<int>());
+
+        var trashed = Assert.Single((await _client.Http.GetFromJsonAsync<JsonArray>("/api/StudySession/deleted"))!);
+        Assert.Equal(id, trashed!["id"]!.GetValue<int>());
+        Assert.Equal(25, trashed["focusedMinutes"]!.GetValue<int>());
+        Assert.NotNull(trashed["deletedAt"]);
+    }
+
+    [Fact]
+    public async Task Restore_BringsSessionBack()
+    {
+        var id = await _client.CreateSessionAsync(_studyId, 25);
+        await _client.Http.DeleteAsync($"/api/StudySession/{id}").AssertStatusAsync(HttpStatusCode.NoContent);
+
+        await _client.Http.PostAsync($"/api/StudySession/{id}/restore", null).AssertStatusAsync(HttpStatusCode.NoContent);
+
+        await _client.Http.GetAsync($"/api/StudySession/{id}").AssertStatusAsync(HttpStatusCode.OK);
+        Assert.Empty(await SessionIdsAsync("/api/StudySession/deleted"));
+        Assert.Equal(25, (await _client.GetJsonAsync($"/api/Study/{_studyId}"))["totalFocusedMinutes"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Restore_RejectsUnknownSession()
+    {
+        await _client.Http.PostAsync($"/api/StudySession/{int.MaxValue}/restore", null)
+            .AssertStatusAsync(HttpStatusCode.NotFound);
+    }
+
     private async Task<int[]> SessionIdsAsync(string url) =>
         (await _client.Http.GetFromJsonAsync<JsonArray>(url))!.Select(s => s!["id"]!.GetValue<int>()).ToArray();
 }

@@ -14,4 +14,9 @@ public interface IStudySessionService
         int userId);
 
     Task<bool> DeleteSessionAsync(int id, int userId);
+
+    Task<IEnumerable<DeletedStudySessionDto>> GetDeletedPageAsync(
+        int userId, int page, int pageSize, CancellationToken ct = default);
+
+    Task<bool> RestoreSessionAsync(int id, int userId);
 }

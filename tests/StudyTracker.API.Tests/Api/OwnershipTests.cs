@@ -11,6 +11,7 @@ public sealed class OwnershipTests(ApiFactory api) : IClassFixture<ApiFactory>, 
     private int _categoryId;
     private int _studyId;
     private int _sessionId;
+    private int _trashedId;
     private int _archivedId;
 
     public async ValueTask InitializeAsync()
@@ -19,6 +20,8 @@ public sealed class OwnershipTests(ApiFactory api) : IClassFixture<ApiFactory>, 
         _categoryId = await owner.CreateCategoryAsync();
         _studyId = await owner.CreateStudyAsync(_categoryId);
         _sessionId = await owner.CreateSessionAsync(_studyId, 25);
+        _trashedId = await owner.CreateSessionAsync(_studyId, 5);
+        await owner.Http.DeleteAsync($"/api/StudySession/{_trashedId}").AssertStatusAsync(HttpStatusCode.NoContent);
         _archivedId = await owner.CreateStudyAsync(_categoryId, "Archived");
         await owner.CreateSessionAsync(_archivedId, 10);
         await owner.Http.DeleteAsync($"/api/Study/{_archivedId}").AssertStatusAsync(HttpStatusCode.NoContent);
@@ -37,6 +40,8 @@ public sealed class OwnershipTests(ApiFactory api) : IClassFixture<ApiFactory>, 
     {
         Assert.Empty((await _other.Http.GetFromJsonAsync<JsonArray>("/api/Category"))!);
         Assert.Empty((await _other.Http.GetFromJsonAsync<JsonArray>("/api/StudySession"))!);
+        Assert.Empty((await _other.Http.GetFromJsonAsync<JsonArray>("/api/StudySession/deleted"))!);
+        Assert.Empty((await _other.Http.GetFromJsonAsync<JsonArray>("/api/History"))!);
         Assert.Equal(0, (await _other.GetJsonAsync("/api/Study"))["totalCount"]!.GetValue<int>());
         Assert.Equal(0, (await _other.GetJsonAsync("/api/Study?isArchived=true"))["totalCount"]!.GetValue<int>());
         Assert.Equal(0, (await _other.GetJsonAsync("/api/Study/stats"))["totalFocusedMinutes"]!.GetValue<int>());
@@ -61,6 +66,7 @@ public sealed class OwnershipTests(ApiFactory api) : IClassFixture<ApiFactory>, 
         await _other.Http.DeleteAsync($"/api/Study/{_studyId}").AssertStatusAsync(HttpStatusCode.NotFound);
         await _other.Http.PostAsync($"/api/Study/{_archivedId}/restore", null).AssertStatusAsync(HttpStatusCode.NotFound);
         await _other.Http.DeleteAsync($"/api/StudySession/{_sessionId}").AssertStatusAsync(HttpStatusCode.NotFound);
+        await _other.Http.PostAsync($"/api/StudySession/{_trashedId}/restore", null).AssertStatusAsync(HttpStatusCode.NotFound);
     }
 
     [Fact]

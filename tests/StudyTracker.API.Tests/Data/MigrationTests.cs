@@ -112,7 +112,8 @@ public sealed class MigrationTests : IAsyncLifetime
         await db.Database.MigrateAsync();
 
         await db.GetService<IMigrator>().MigrateAsync(AddUniqueNormalizedEmail);
-        Assert.Equal(2, await db.StudySessions.CountAsync());
+        // The trash column does not exist yet at this migration, so count rows without the trash filter.
+        Assert.Equal(2, await db.StudySessions.IgnoreQueryFilters().CountAsync());
 
         await db.Database.MigrateAsync();
         Assert.Equal(30, (await new StudyService(db).GetStudyByIdAsync(1, 1))!.TotalFocusedMinutes);

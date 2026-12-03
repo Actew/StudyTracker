@@ -89,4 +89,32 @@ public class StudySessionController : ControllerBase
 
         return NoContent();
     }
+
+    [HttpGet("deleted")]
+    [ProducesResponseType(typeof(IEnumerable<DeletedStudySessionDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<DeletedStudySessionDto>>> GetDeletedSessions(
+        [FromQuery, Range(1, PaginationLimits.MaxPage)] int page = 1,
+        [FromQuery, Range(1, PaginationLimits.MaxPageSize)] int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        var userId = _currentUserService.UserId;
+
+        var sessions = await _studySessionService.GetDeletedPageAsync(userId, page, pageSize, ct);
+
+        return Ok(sessions);
+    }
+
+    [HttpPost("{id:int}/restore")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RestoreSession(int id)
+    {
+        var restored = await _studySessionService.RestoreSessionAsync(
+            id, _currentUserService.UserId);
+
+        if (!restored)
+            return Problem(statusCode: 404, title: "Study session not found.");
+
+        return NoContent();
+    }
 }

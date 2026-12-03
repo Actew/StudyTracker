@@ -37,6 +37,19 @@ export interface StudySession {
   sessionDate: string
 }
 
+export interface DeletedStudySession extends StudySession {
+  deletedAt: string
+}
+
+export interface HistoryEntry {
+  id: number
+  subject: 'Category' | 'Study' | 'Session'
+  action: 'Created' | 'Updated' | 'Completed' | 'Archived' | 'Restored' | 'Deleted' | 'Logged'
+  title: string
+  minutes: number | null
+  createdAt: string
+}
+
 export interface PagedResult<T> {
   items: T[]
   pageNumber: number

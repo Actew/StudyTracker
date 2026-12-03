@@ -10,6 +10,8 @@ public class StudySession
 
     public DateTime SessionDate { get; set; } = DateTime.UtcNow;
 
+    public DateTime? DeletedAt { get; set; }
+
     public Study Study { get; set; } = null!;
 
     public int UserId { get; set; }

@@ -26,6 +26,7 @@ public sealed class CategoryService(AppDbContext db) : ICategoryService
             UserId = userId
         };
         db.Categories.Add(category);
+        db.History.Add(HistoryEntry.Create(userId, HistorySubject.Category, HistoryAction.Created, category.CategoryName, now));
         await db.SaveChangesAsync(ct);
         return Map(category);
     }
@@ -34,13 +35,21 @@ public sealed class CategoryService(AppDbContext db) : ICategoryService
     {
         var category = await db.Categories.SingleOrDefaultAsync(c => c.Id == id && c.UserId == userId, ct);
         if (category is null) return false;
-        category.CategoryName = dto.CategoryName.Trim();
-        category.CategoryDescription = dto.CategoryDescription?.Trim() ?? string.Empty;
-        category.UpdateTime = DateTime.UtcNow;
+        var name = dto.CategoryName.Trim();
+        var description = dto.CategoryDescription?.Trim() ?? string.Empty;
+        var now = DateTime.UtcNow;
+        // Saving without changes is not recorded.
+        var history = name == category.CategoryName && description == category.CategoryDescription
+            ? null
+            : db.History.Add(HistoryEntry.Create(userId, HistorySubject.Category, HistoryAction.Updated, name, now)).Entity;
+        category.CategoryName = name;
+        category.CategoryDescription = description;
+        category.UpdateTime = now;
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException)
         {
             db.Entry(category).State = EntityState.Detached;
+            if (history is not null) db.Entry(history).State = EntityState.Detached;
             return false;
         }
         return true;
@@ -53,16 +62,20 @@ public sealed class CategoryService(AppDbContext db) : ICategoryService
         // Includes archived studies: deleting a category must never erase history.
         if (await db.Studies.AnyAsync(s => s.CategoryId == id, ct)) return CategoryDeleteResult.InUse;
         db.Categories.Remove(category);
+        var history = db.History.Add(HistoryEntry.Create(
+            userId, HistorySubject.Category, HistoryAction.Deleted, category.CategoryName, DateTime.UtcNow)).Entity;
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (CategoryConstraint.IsReferenceViolation(ex))
         {
             // A study may have been created after the pre-check.
             db.Entry(category).State = EntityState.Unchanged;
+            db.Entry(history).State = EntityState.Detached;
             return CategoryDeleteResult.InUse;
         }
         catch (DbUpdateConcurrencyException)
         {
             db.Entry(category).State = EntityState.Detached;
+            db.Entry(history).State = EntityState.Detached;
             return CategoryDeleteResult.NotFound;
         }
         return CategoryDeleteResult.Deleted;

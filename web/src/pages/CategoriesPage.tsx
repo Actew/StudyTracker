@@ -1,7 +1,7 @@
 import { PlusIcon } from '@heroicons/react/20/solid'
 import { useState } from 'react'
 import { errorMessage, send, useGet } from '../api'
-import { Button, EmptyState, ErrorMessage, Field, Input, Modal, PageHeader, Panel } from '../components'
+import { Button, ConfirmDialog, EmptyState, ErrorMessage, Field, Input, Modal, PageHeader, Panel } from '../components'
 import { formatMinutes } from '../format'
 import type { Category, CategoryStats } from '../types'
 
@@ -56,6 +56,7 @@ export default function CategoriesPage() {
   const categories = useGet<Category[]>('Category')
   const stats = useGet<CategoryStats[]>('Study/stats/categories')
   const [dialog, setDialog] = useState<{ category?: Category } | null>(null)
+  const [deleting, setDeleting] = useState<Category | null>(null)
   const [error, setError] = useState('')
 
   function reload() {
@@ -129,7 +130,7 @@ export default function CategoriesPage() {
                           >
                             Edit
                           </button>
-                          <button type="button" className="text-zinc-600 hover:text-red-600" onClick={() => void remove(c.id)}>
+                          <button type="button" className="text-zinc-600 hover:text-red-600" onClick={() => setDeleting(c)}>
                             Delete
                           </button>
                         </div>
@@ -147,6 +148,19 @@ export default function CategoriesPage() {
         <Modal title={dialog.category ? 'Edit category' : 'Add category'} onClose={() => setDialog(null)}>
           <CategoryForm category={dialog.category} onSaved={closeAndReload} onCancel={() => setDialog(null)} />
         </Modal>
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this category?"
+          confirmLabel="Delete category"
+          onClose={() => setDeleting(null)}
+          onConfirm={() => {
+            setDeleting(null)
+            void remove(deleting.id)
+          }}
+        >
+          {deleting.categoryName} will be deleted permanently. This cannot be undone.
+        </ConfirmDialog>
       )}
     </div>
   )

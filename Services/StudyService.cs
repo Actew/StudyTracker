@@ -187,10 +187,13 @@ public class StudyService : IStudyService
         };
 
         _context.Studies.Add(study);
+        var history = _context.History.Add(HistoryEntry.Create(
+            userId, HistorySubject.Study, HistoryAction.Created, study.Title, study.CreatedAt)).Entity;
         try { await _context.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (CategoryConstraint.IsReferenceViolation(ex))
         {
             _context.Entry(study).State = EntityState.Detached;
+            _context.Entry(history).State = EntityState.Detached;
             return null;
         }
 
@@ -223,6 +226,16 @@ public class StudyService : IStudyService
             return StudyUpdateResult.InvalidCategory;
         }
 
+        // Saving without changes is not recorded; marking a study as done is recorded as completed.
+        var changed = study.Title != dto.Title || study.Description != dto.Description ||
+            study.TargetMinutes != dto.TargetMinutes || study.IsCompleted != dto.IsCompleted ||
+            study.CategoryId != dto.CategoryId;
+        var action = dto.IsCompleted && !study.IsCompleted ? HistoryAction.Completed : HistoryAction.Updated;
+        var history = changed
+            ? _context.History.Add(HistoryEntry.Create(
+                userId, HistorySubject.Study, action, dto.Title, _timeProvider.GetUtcNow().UtcDateTime)).Entity
+            : null;
+
         study.Title = dto.Title;
         study.Description = dto.Description;
         study.TargetMinutes = dto.TargetMinutes;
@@ -233,11 +246,13 @@ public class StudyService : IStudyService
         catch (DbUpdateException ex) when (CategoryConstraint.IsReferenceViolation(ex))
         {
             _context.Entry(study).State = EntityState.Unchanged;
+            if (history is not null) _context.Entry(history).State = EntityState.Detached;
             return StudyUpdateResult.InvalidCategory;
         }
         catch (DbUpdateConcurrencyException)
         {
             _context.Entry(study).State = EntityState.Detached;
+            if (history is not null) _context.Entry(history).State = EntityState.Detached;
             return StudyUpdateResult.NotFound;
         }
         return StudyUpdateResult.Updated;
@@ -258,7 +273,13 @@ public class StudyService : IStudyService
         }
 
         // Keep the study and its sessions so the operation is reversible.
-        study.IsArchived = true;
+        // Archiving again is allowed but not recorded twice.
+        if (!study.IsArchived)
+        {
+            study.IsArchived = true;
+            _context.History.Add(HistoryEntry.Create(
+                userId, HistorySubject.Study, HistoryAction.Archived, study.Title, _timeProvider.GetUtcNow().UtcDateTime));
+        }
         await _context.SaveChangesAsync();
 
         return true;
@@ -274,7 +295,12 @@ public class StudyService : IStudyService
             return false;
         }
 
-        study.IsArchived = false;
+        if (study.IsArchived)
+        {
+            study.IsArchived = false;
+            _context.History.Add(HistoryEntry.Create(
+                userId, HistorySubject.Study, HistoryAction.Restored, study.Title, _timeProvider.GetUtcNow().UtcDateTime));
+        }
         await _context.SaveChangesAsync();
 
         return true;
