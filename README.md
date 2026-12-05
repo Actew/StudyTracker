@@ -5,6 +5,8 @@
 Study time tracker with an ASP.NET Core REST API and a React frontend. Users group their studies
 into categories, log focused study sessions and get daily, weekly and per-category reports.
 
+![StudyTracker dashboard](docs/dashboard.png)
+
 There is no hosted demo yet; run it locally as described below.
 
 ## Highlights
@@ -13,8 +15,9 @@ There is no hosted demo yet; run it locally as described below.
 - CSRF protection, login rate limiting and temporary account lockout
 - Every query is scoped to the signed-in user
 - Search, filtering, sorting and pagination; reports follow the user's time zone, including DST changes
+- Deleted sessions go to a trash and can be restored; every change is recorded in a history
 - Errors are returned as ProblemDetails and documented in Swagger
-- React + TypeScript frontend: sign-in, dashboard, studies with search and filters, categories
+- React + TypeScript frontend: sign-in, dashboard, studies with search and filters, categories, history and deleted sessions
 - Integration tests with xUnit, `WebApplicationFactory` and a real PostgreSQL database, run in GitHub Actions on every push
 
 ## Tech stack
@@ -133,10 +136,11 @@ erDiagram
     Study ||--o{ StudySession : contains
     User ||--o{ StudySession : records
     User ||--o{ RefreshToken : owns
+    User ||--o{ HistoryEntry : owns
 ```
 
 Controllers handle HTTP, services (`StudyService`, `StudySessionService`, `CategoryService`,
-`AuthService`) hold the business rules and EF Core handles persistence. Response DTOs never
+`HistoryService`, `AuthService`) hold the business rules and EF Core handles persistence. Response DTOs never
 expose password hashes or navigation properties. Focused minutes are always calculated from sessions.
 
 More detail:
