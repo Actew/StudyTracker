@@ -2,8 +2,9 @@
 
 ## One command
 
-You need the .NET 10 SDK, Node.js 22+ and PostgreSQL 18. The test role must be allowed to
-create databases. Pass the connection through an environment variable and never commit the
+You need the .NET 10 SDK, PostgreSQL 18, and Node.js 24 (used in CI) or
+Node.js 22.22.0+ on the 22.x line, matching the resolved frontend dependencies.
+The test role must be allowed to create databases. Pass the connection through an environment variable and never commit the
 password. Stop a running API or debugger before building.
 
 ```powershell

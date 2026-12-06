@@ -15,7 +15,7 @@ There is no hosted demo yet; run it locally as described below.
 - CSRF protection, login rate limiting and temporary account lockout
 - Every query is scoped to the signed-in user
 - Search, filtering, sorting and pagination; reports follow the user's time zone, including DST changes
-- Deleted sessions go to a trash and can be restored; every change is recorded in a history
+- Deleted sessions can be restored from the trash; category, study and session changes have history summaries
 - Errors are returned as ProblemDetails and documented in Swagger
 - React + TypeScript frontend: sign-in, dashboard, studies with search and filters, categories, history and deleted sessions
 - Integration tests with xUnit, `WebApplicationFactory` and a real PostgreSQL database, run in GitHub Actions on every push
@@ -26,11 +26,27 @@ There is no hosted demo yet; run it locally as described below.
 
 ## Run locally
 
-You need the .NET 10 SDK, Docker (or a local PostgreSQL 18) and a trusted development
-certificate (`dotnet dev-certs https --trust`). No credentials are committed.
+You need the .NET 10 SDK, Docker (or a local PostgreSQL 18), and Node.js 24 (used in CI)
+or Node.js 22.22.0+ on the 22.x line. The Node requirement comes from the resolved dependencies
+in `web/package-lock.json`, including React Router. Trust the API's development certificate
+with `dotnet dev-certs https --trust`. No credentials are committed.
 
-1. Copy `.env.example` to `.env`, choose a password and start the database. It listens on
-   **localhost:55433**. To use an existing local PostgreSQL instead, see [the local PostgreSQL guide](docs/database-setup.md).
+Start from the repository root:
+
+```powershell
+git clone https://github.com/Actew/StudyTracker.git
+cd StudyTracker
+```
+
+1. Copy the example environment file, then edit `POSTGRES_PASSWORD` in `.env` before
+   starting the database:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+   The database listens on **localhost:55433**. To use an existing local PostgreSQL instead,
+   see [the local PostgreSQL guide](docs/database-setup.md).
 
 ```powershell
 docker compose up -d db
@@ -56,14 +72,22 @@ dotnet run --launch-profile https
 `GET /health` returns 200 when PostgreSQL is reachable, otherwise 503. Migrations are not
 applied automatically at startup.
 
-4. Start the frontend in a second terminal (Node.js 22+) and open **http://localhost:5173**.
-   Vite forwards `/api` requests to the API, so the browser sees a single site:
+4. Start the frontend in a second terminal, from the repository root. Open the local URL
+   printed by Vite (normally **http://localhost:5173**). The browser sends relative `/api`
+   requests to Vite, which forwards them to **https://localhost:7058**. Browser requests are
+   same-origin in this setup; they do not use the API's cross-origin CORS allowlist:
 
 ```powershell
 cd web
-npm install
+npm ci
 npm run dev
 ```
+
+`npm ci` installs the committed lockfile without updating it. The Vite proxy's
+`secure: false` applies only to verification of the upstream API development certificate;
+the API still sets Secure cookies and validates CSRF. This is a localhost development setup.
+See the [browser session contract](docs/session-contract.md#cors-and-https) for the distinction
+between this proxy, a direct cross-origin HTTPS client and an HTTPS production deployment.
 
 ## Try the API in Swagger
 
@@ -103,7 +127,10 @@ Swagger's Authorize token is not automatically replaced after refresh.
 | `/api/Study` | GET / POST | List (filter, search, sort) / create studies |
 | `/api/Study/{id}` | GET / PUT / DELETE | Details, update or archive a study |
 | `/api/Study/{id}/restore` | POST | Restore an archived study |
-| `/api/Study/stats`, `/stats/today`, `/stats/week`, `/stats/categories` | GET | Reports |
+| `/api/Study/stats` | GET | Overall report |
+| `/api/Study/stats/today` | GET | Daily report |
+| `/api/Study/stats/week` | GET | Weekly report |
+| `/api/Study/stats/categories` | GET | Per-category report |
 | `/api/StudySession` | GET / POST | List / create study sessions |
 | `/api/StudySession/{id}` | GET / DELETE | Read a study session or move it to the trash |
 | `/api/StudySession/deleted` | GET | List sessions in the trash, most recently deleted first |
@@ -145,6 +172,7 @@ expose password hashes or navigation properties. Focused minutes are always calc
 
 More detail:
 
+- [Product specification](docs/product-spec.md): implemented scope, user flows, state rules and acceptance criteria
 - [Statistics rules](docs/statistics-rules.md): focus rate, time zones, Monday weeks, DST
 - [Category management](docs/category-management.md): ownership, validation, concurrent deletes
 - [Error contract](docs/error-contract.md): ProblemDetails, logging, OpenAPI
@@ -158,8 +186,10 @@ More detail:
 - Auth POST endpoints require an `X-CSRF-TOKEN` header from `GET /api/Auth/csrf`.
 - Refresh tokens are stored as SHA-256 hashes. Rotation locks the token row, so two concurrent
   requests cannot both use the same token.
-- CORS allows `https://localhost:5173` in Development; production origins must be set explicitly.
-  A frontend should keep the access token in memory and send requests with `credentials: "include"`.
+- The bundled frontend keeps the access token in memory and uses same-origin `/api` requests
+  through Vite in local development. The separate API CORS allowlist contains
+  `https://localhost:5173` for direct cross-origin HTTPS clients; those clients need
+  `credentials: "include"`. Production origins must be set explicitly when using CORS.
 - Known limitation: reusing an old refresh token is rejected, but it does not revoke the other
   tokens of that session.
 
@@ -176,7 +206,7 @@ $env:STUDYTRACKER_TEST_CONNECTION = 'Host=localhost;Port=55433;Database=postgres
 dotnet test --solution StudyTracker.API.slnx
 ```
 
-The full local and GitHub check uses one script (it also needs Node.js 22+). It checks formatting,
+The full local and GitHub check uses one script and the Node.js prerequisite above. It checks formatting,
 builds with warnings as errors, verifies migration/model alignment, runs the Swagger interceptor
 check and the tests, then lints and builds the frontend:
 

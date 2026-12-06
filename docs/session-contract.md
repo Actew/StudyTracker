@@ -1,7 +1,8 @@
 # Browser session contract
 
-This contract describes the supported same-site HTTPS frontend and API deployment.
-The React app in `web/` follows it.
+This contract describes the API's cookie/authentication behavior and the React app in
+`web/`. Local development uses Vite's same-origin proxy. An HTTPS production deployment
+and direct cross-origin HTTPS clients have separate requirements below.
 
 ## Tokens and cookies
 
@@ -24,21 +25,41 @@ its cookie is deleted; an already issued access token remains valid until its ow
 
 ## CORS and HTTPS
 
-Development API: `https://localhost:7058`.
-Allowed development frontend: **`https://localhost:5173`**.
-The React dev server does not call the API cross-origin: Vite proxies `/api`, so the browser
-talks to one origin and CORS is not involved.
-`http://localhost:5173` is intentionally not allowed: a different scheme is cross-site for cookies.
-Swagger itself is served from the API origin and requires no cross-origin exception.
+### Bundled local frontend: same-origin Vite proxy
+
+The API HTTPS launch profile listens on `https://localhost:7058`. Vite serves the frontend
+at `http://localhost:5173` by default; use the URL Vite prints if that port is occupied.
+`web/src/api.ts` makes relative `/api/...` requests. `web/vite.config.ts` forwards those
+requests to the HTTPS API, so the browser talks to one origin and API CORS is not involved.
+The browser's default same-origin fetch credentials apply to these requests.
+
+The proxy uses `secure: false` to skip verification of the upstream development certificate.
+This does not remove the API cookie's Secure flag or disable CSRF validation. It is a local
+development proxy setting, not an HTTPS production deployment configuration. The current CI
+asserts cookie flags through API tests and lints/builds the frontend; it does not run an
+automated browser test of the HTTP localhost proxy login flow.
+
+### Direct cross-origin frontend
+
+The API's configured development CORS origin is **`https://localhost:5173`**, as defined in
+`appsettings.Development.json`. This allowlist is for a client calling the API origin directly,
+not for the bundled Vite proxy. `http://localhost:5173` is not in that API CORS allowlist.
+Direct cross-origin requests need `credentials: "include"` and an allowed HTTPS origin.
+Swagger is served from the API origin and needs no cross-origin exception.
+
+### Production deployment contract
+
+Use HTTPS for the browser-facing application and API. Use an API on the same site, such as
+`https://api.example.com` with `https://app.example.com`, or a same-origin reverse proxy.
+The repository currently provides local setup rather than a hosted deployment.
 
 Origins are configured in `Frontend:AllowedOrigins`. In production there are no default
-cross-origin permissions. Configure explicit HTTPS origins, for example:
+cross-origin permissions. Configure explicit HTTPS origins when using CORS, for example:
 
 ```text
 Frontend__AllowedOrigins__0=https://app.example.com
 ```
 
-Use an API on the same site, such as `https://api.example.com`, or a same-origin reverse proxy.
 A frontend and API on different registrable domains require a new cookie/deployment design;
 adding the frontend to CORS alone does not override SameSite=Strict.
 Origins cannot contain wildcards, credentials, URL paths or trailing slashes.
@@ -81,7 +102,7 @@ Successful auth JSON:
 ## Frontend request example
 
 ```javascript
-const api = "https://localhost:7058";
+const api = ""; // Relative URLs, matching the bundled frontend and its Vite proxy.
 
 async function authPost(action, body) {
   const csrfResponse = await fetch(`${api}/api/Auth/csrf`, {
@@ -103,6 +124,10 @@ async function authPost(action, body) {
   });
 }
 ```
+
+This example explicitly includes credentials; the bundled client uses the default
+same-origin fetch behavior. A separate HTTPS cross-origin client can set `api` to
+`https://localhost:7058` and must keep `credentials: "include"` with an allowed origin.
 
 Use `authPost("login", {email, password, rememberMe})`, `authPost("refresh")` and
 `authPost("revoke")`. Inspect `response.ok` / `response.status` before reading JSON.

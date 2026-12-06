@@ -69,13 +69,17 @@ no sessions. Category reports apply the same rule per category.
 If the target total is zero, the rate is 0. The result is rounded to two decimals with
 `Math.Round` (banker's rounding) and is not capped at 100%: 25 minutes against a 10 minute
 target is 250%. Changing a target later also changes past rates; session minutes stay the
-same. No history of targets is kept.
+same. Statistics do not use historical target snapshots. The action history records study
+update summaries, not the old and new target values.
 
 ## Archives and session time
 
-Archiving does not remove history. Sessions, study counts and targets of archived studies
-still count in reports under the rules above, while active study lists keep hiding them.
-Other users' data is never included.
+Archiving does not remove history. Non-deleted sessions, study counts and targets of archived
+studies still count in reports under the rules above, while active study lists keep hiding them.
+Sessions with `DeletedAt != null` are excluded by the global StudySession query filter, including
+from the period target selection. Restoring a session clears `DeletedAt` and keeps its original
+`SessionDate`, so it counts in its original reporting period again. Restoring a study alone
+does not restore its trashed sessions. Other users' data is never included.
 
 A session only has `SessionDate` and minutes, not a start and end time. All of its minutes go
 to the local day of the moment it was recorded; a session that crosses midnight is not split.
