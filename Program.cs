@@ -197,6 +197,20 @@ if (app.Environment.IsDevelopment())
     });
 }
 
+// The Docker image has the built frontend in wwwroot; in development Vite serves it.
+if (app.Environment.WebRootPath is not null)
+{
+    app.Use((context, next) =>
+    {
+        // Pages such as /studies exist only in the frontend, so they load index.html.
+        var path = context.Request.Path;
+        if (!path.StartsWithSegments("/api") && path != "/health" && !Path.HasExtension(path))
+            context.Request.Path = "/index.html";
+        return next(context);
+    });
+    app.UseStaticFiles();
+}
+
 app.UseRouting();
 app.UseCors("FrontendPolicy");
 app.Use(async (context, next) =>
